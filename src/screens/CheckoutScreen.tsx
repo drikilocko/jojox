@@ -6,6 +6,7 @@ import {
     ScrollView,
     useWindowDimensions,
     ActivityIndicator,
+    Linking,
 } from 'react-native';
 import { LocalizedText as Text, LocalizedTextInput as TextInput } from '../context/LanguageContext';
 import { Feather, Ionicons, FontAwesome, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -13,7 +14,7 @@ import { useShop } from '../context/ShopContext';
 import { Header } from '../components/Header';
 import { LeafletMapPicker } from '../components/LeafletMapPicker';
 import { getErrorMessage } from '../lib/supabase';
-import { initiatePayDunyaPayment, isValidTogoMobileNumber, usdToXOF } from '../lib/paydunya';
+import { initiateSasPayPayment, isValidTogoMobileNumber, usdToXOF } from '../lib/saspay';
 import { Order } from '../types';
 
 const CHECKOUT_STEPS = [
@@ -35,6 +36,7 @@ export const CheckoutScreen: React.FC = () => {
         placeOrder,
         formatPrice,
         navigateTo,
+        currency,
     } = useShop();
 
     const { width } = useWindowDimensions();
@@ -108,18 +110,20 @@ export const CheckoutScreen: React.FC = () => {
     const handleMobileMoneyPayment = async (orderId: string, method: 'tmoney' | 'flooz') => {
         setPaydunyaLoading(true);
         try {
-            const result = await initiatePayDunyaPayment(
+            const operatorKey = method === 'tmoney' ? 'tmoney-tg' : 'flooz-tg';
+            const result = await initiateSasPayPayment(
                 orderId,
-                method,
+                operatorKey,
                 momoPhone || phone
             );
 
             if (result.success) {
+                if (result.checkoutUrl) Linking.openURL(result.checkoutUrl);
                 setPaymentMessage(
                     `${result.message} Montant demandé : ${result.amountXOF?.toLocaleString()} FCFA.`
                 );
             } else {
-                setOrderError(result.error || 'Erreur PayDunya. Veuillez réessayer.');
+                setOrderError(result.error || 'Erreur SasPay. Veuillez réessayer.');
             }
         } catch (error) {
             setOrderError(getErrorMessage(error));
@@ -147,7 +151,7 @@ export const CheckoutScreen: React.FC = () => {
                 );
             if (!order) return;
 
-            // Si paiement mobile money → lancer PayDunya après création commande
+            // Si paiement mobile money → lancer SasPay après création commande
             if ((paymentMethod === 'tmoney' || paymentMethod === 'flooz') && order) {
                 setSubmittedOrder(order);
                 await handleMobileMoneyPayment(order.id, paymentMethod);
@@ -414,7 +418,7 @@ export const CheckoutScreen: React.FC = () => {
                                     </View>
                                     <View style={styles.paydunyaBadge}>
                                         <Text style={styles.paydunyaBadgeText}>
-                                            🔒 Paiement sécurisé via PayDunya
+                                            🔒 Paiement sécurisé via SasPay
                                         </Text>
                                     </View>
                                 </View>
@@ -520,7 +524,7 @@ export const CheckoutScreen: React.FC = () => {
                                 <Text style={styles.totalValue}>{formatPrice(summaryTotal)}</Text>
                             </View>
 
-                            {isMobileMoney && (
+                            {isMobileMoney && currency.code !== 'FCFA' && (
                                 <View style={styles.xofRow}>
                                     <Text style={styles.xofLabel}>Équivalent XOF</Text>
                                     <Text style={styles.xofValue}>{usdToXOF(summaryTotal).toLocaleString()} FCFA</Text>
@@ -543,7 +547,7 @@ export const CheckoutScreen: React.FC = () => {
                                     <>
                                         <ActivityIndicator size="small" color="#ffffff" />
                                         <Text style={styles.placeOrderBtnText}>
-                                            {paydunyaLoading ? 'CONNEXION PAYDUNYA...' : 'TRAITEMENT...'}
+                                            {paydunyaLoading ? 'CONNEXION SASPAY...' : 'TRAITEMENT...'}
                                         </Text>
                                     </>
                                 ) : (
