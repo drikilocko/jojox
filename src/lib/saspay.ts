@@ -3,6 +3,8 @@
 const SUPABASE_URL = (process.env as Record<string, string | undefined>).EXPO_PUBLIC_SUPABASE_URL ?? '';
 const SUPABASE_KEY = (process.env as Record<string, string | undefined>).EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
 
+import { supabase } from './supabase';
+
 export interface SasPayPaymentResult {
     success: boolean;
     message?: string;
@@ -22,13 +24,19 @@ async function callEdgeFunction(
     body: Record<string, unknown>
 ): Promise<{ data: Record<string, unknown> | null; error: string | null }> {
     const url = SUPABASE_URL + '/functions/v1/' + fnName;
+    // Jeton de session de l'utilisateur connecte (le serveur s'en sert pour lire le total de sa commande)
+    let bearer = SUPABASE_KEY;
+    try {
+        const { data } = await supabase.auth.getSession();
+        if (data.session?.access_token) bearer = data.session.access_token;
+    } catch { /* pas de session : paiement VIP anonyme */ }
     try {
         const res = await fetch(url, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'apikey': SUPABASE_KEY,
-                'Authorization': 'Bearer ' + SUPABASE_KEY,
+                'Authorization': 'Bearer ' + bearer,
             },
             body: JSON.stringify(body),
         });

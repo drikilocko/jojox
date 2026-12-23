@@ -11,7 +11,7 @@ Set-Location $root
 
 # 1. Projet Supabase (lu dans .env.local)
 $envLocal = Join-Path $root '.env.local'
-$url = (Get-Content $envLocal | Where-Object { $_ -match '^EXPO_PUBLIC_SUPABASE_URL=' }) -replace '^EXPO_PUBLIC_SUPABASE_URL=', ''
+$url = (Get-Content $envLocal | Where-Object { $_ -match '^EXPO_PUBLIC_SUPABASE_URL=' } | Select-Object -First 1) -replace '^EXPO_PUBLIC_SUPABASE_URL=', ''
 if ($url -notmatch 'https://([a-z0-9]+)\.supabase\.co') { throw "EXPO_PUBLIC_SUPABASE_URL introuvable ou invalide dans .env.local" }
 $projectRef = $Matches[1]
 Write-Host "Projet Supabase : $projectRef" -ForegroundColor Cyan
