@@ -14,19 +14,26 @@ The local app configuration is in `.env.local`; `.env.example` shows the require
 
 Email/password authentication is ready. To use Google sign-in, enable the Google provider in Supabase Authentication and configure its OAuth credentials. Add `https://www.dreamyyspace.com/` to **Authentication → URL Configuration → Redirect URLs** in Supabase. Local web development uses the current `localhost` origin, which must also be allowed.
 
-## PayDunya mobile-money checkout
+## SasPay mobile-money checkout
 
-The app calls the `paydunya-checkout` Edge Function instead of calling PayDunya from the browser. It creates a PayDunya invoice and starts the selected supported Mobile Money payment through SoftPay, so the customer confirms the payment on their phone without opening the hosted checkout page. Deploy it from the project root with the Supabase CLI:
+The app calls the `saspay-checkout` Edge Function; SasPay is never called from the app. The function starts a Mobile Money payment for the 30,500 XOF VIP pass with SasPay Softpay (`POST /payments/softpay/`) and checks it with `GET /payments/{id}/verify/`. The customer usually confirms the payment on their phone. Some networks, such as Wave, instead return a `checkout_url` that the app opens. Orange Money Côte d'Ivoire and Burkina Faso need a payment code that the customer generates by USSD first; the app asks for it. API documentation: https://docs.saspay.me
 
-```sh
-supabase functions deploy paydunya-checkout --no-verify-jwt
-```
+1. In the SasPay dashboard (https://app.saspay.me → Développeur), create a secret API key with the `PAYIN` (or `BOTH`) scope.
+2. In the Supabase Dashboard, open **Edge Functions → Secrets** and set `SASPAY_SECRET_KEY` to that key (`sk_live_...`). Never use an `EXPO_PUBLIC_` prefix for it and never put it in the app.
+3. Optional secrets:
+   - `SASPAY_API_BASE_URL`: defaults to `https://api.saspay.me/api/v1`. For tests, set `https://sandbox-api.saspay.me/api/v1` with a sandbox `sk_test_...` key. An `sk_test_` key used against the live URL is live. In the sandbox, the last digit of the phone number sets the outcome: 0 success, 1 failure, 2 insufficient balance, 9 stays pending.
+   - `SASPAY_CUSTOMER_EMAIL`: email sent to SasPay as the customer email (SasPay requires one). Defaults to `vip@zonedepapy.com`.
+4. Deploy from the project root:
 
-VIP access can be activated with an access code or by paying for a subscription. Codes are stored as hashes in `access-codes.sql`; run that file in the Supabase SQL Editor after `schema.sql`. It is safe to run again when adding codes. Seeded codes grant 30 days from first activation and are locked to the first app installation that redeems them. The VIP session locks again after 10 minutes without interaction; active video playback counts as activity. During the code's 30-day validity, the member can re-enter it on the same installation to unlock again. Keep using the same site origin and don't clear that browser's site data, because a different installation cannot redeem a device-locked code. After PayDunya confirms a completed 30,500 XOF subscription payment, the Edge Function creates a new code and the app activates it on the current installation. The app displays the code with copy and download/share actions. The VIP checkout currently offers mobile money; do not re-enable a client-side simulated card payment.
+   ```sh
+   supabase functions deploy saspay-checkout --no-verify-jwt
+   ```
 
-After applying the schema, redeploy `paydunya-checkout`. Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions; the function uses these server-side credentials to issue codes. Never expose the service-role key in the app.
+5. Delete the old function and its secrets: `supabase functions delete paydunya-checkout`, then remove `PAYDUNYA_MASTER_KEY`, `PAYDUNYA_TOKEN` and `PAYDUNYA_PRIVATE_KEY` from the secrets.
 
-In the Supabase Dashboard, open **Edge Functions → Secrets** and set `PAYDUNYA_MASTER_KEY`, `PAYDUNYA_TOKEN`, and `PAYDUNYA_PRIVATE_KEY` using the credentials with those exact names from the same PayDunya application and mode. A PayDunya Public Key is not a substitute for the Master Key required by the Checkout Invoice API. These credentials must not use an `EXPO_PUBLIC_` prefix or be included in the app bundle. Remove any PayDunya credentials from `.env.local` after moving them to Supabase. Since the old implementation exposed payment credentials in client code, rotate those credentials before adding them as Edge Function secrets.
+VIP access can be activated with an access code or by paying for a subscription. Codes are stored as hashes in `access-codes.sql`; run that file in the Supabase SQL Editor after `schema.sql`. It is safe to run again when adding codes. Seeded codes grant 30 days from first activation and are locked to the first app installation that redeems them. The VIP session locks again after 10 minutes without interaction; active video playback counts as activity. During the code's 30-day validity, the member can re-enter it on the same installation to unlock again. Keep using the same site origin and don't clear that browser's site data, because a different installation cannot redeem a device-locked code.
+
+After SasPay reports a payment as `SUCCESS`, the function checks that its amount is 30,500 XOF and that its description carries the app's order reference, so one payment can only produce one code. It then calls `issue_vip_access_code` with the server-side `SUPABASE_SERVICE_ROLE_KEY` that Supabase supplies to Edge Functions, and the app activates the new code on the current installation. The app displays the code with copy and download/share actions. Never expose the service-role key in the app.
 
 ## VIP video library and admin
 

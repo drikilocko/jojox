@@ -54,7 +54,7 @@ export const VideoScreen: React.FC = () => {
                 setIsExpired(false);
             })
             .catch((accessError: unknown) => {
-                console.error('Unable to verify saved PayDunya access.', accessError);
+                console.error('Unable to verify saved SasPay access.', accessError);
                 if (mounted) setIsExpired(true);
             })
             .finally(() => {

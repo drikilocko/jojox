@@ -10,17 +10,18 @@ import {
     Modal,
     Platform,
     ImageBackground,
+    Linking,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import { LocalizedText as Text, useLanguage, translateText } from '../context/LanguageContext';
 import { useShop } from '../context/ShopContext';
-import { initiatePayDunyaPayment, checkPayDunyaPaymentStatus } from '../lib/paydunya';
+import { initiateSasPayPayment, checkSasPayPaymentStatus } from '../lib/saspay';
 import {
-    clearPendingPayDunyaPayment,
-    getPendingPayDunyaPayment,
+    clearPendingSasPayPayment,
+    getPendingSasPayPayment,
     redeemAccessCode,
-    savePendingPayDunyaPayment,
+    savePendingSasPayPayment,
 } from '../lib/access';
 import { copyAccessCode, downloadAccessCode } from '../lib/accessCodeFiles';
 import { PAYMENT_BG_IMAGE } from '../data/media';
@@ -34,11 +35,14 @@ interface CountryConfig {
     minDigits: number;
     maxDigits: number;
     operators: {
+        // Code réseau SasPay (https://docs.saspay.me/api-reference/reference/formats)
         key: string;
         name: string;
         short: string;
         color: string;
         textColor?: string;
+        // Orange Money CI/BF : code de paiement à générer par USSD avant le paiement
+        otpHint?: string;
     }[];
 }
 
@@ -52,8 +56,8 @@ const COUNTRIES: CountryConfig[] = [
         minDigits: 8,
         maxDigits: 8,
         operators: [
-            { key: 'tmoney-tg', name: 'T-Money', short: 'TM', color: '#eab308', textColor: '#000' },
-            { key: 'flooz-tg', name: 'Moov Flooz', short: 'FL', color: '#3b82f6', textColor: '#fff' },
+            { key: 'togocel', name: 'T-Money', short: 'TM', color: '#eab308', textColor: '#000' },
+            { key: 'moov_tg', name: 'Moov Flooz', short: 'FL', color: '#3b82f6', textColor: '#fff' },
         ],
     },
     {
@@ -65,9 +69,9 @@ const COUNTRIES: CountryConfig[] = [
         minDigits: 9,
         maxDigits: 9,
         operators: [
-            { key: 'orange-sn', name: 'Orange Money', short: 'OM', color: '#f97316', textColor: '#fff' },
-            { key: 'wave-sn', name: 'Wave Sénégal', short: 'WV', color: '#06b6d4', textColor: '#fff' },
-            { key: 'free-sn', name: 'Free Money', short: 'FR', color: '#ef4444', textColor: '#fff' },
+            { key: 'orange_sn', name: 'Orange Money', short: 'OM', color: '#f97316', textColor: '#fff' },
+            { key: 'wave_sn', name: 'Wave Sénégal', short: 'WV', color: '#06b6d4', textColor: '#fff' },
+            { key: 'freemoney_sn', name: 'Free Money', short: 'FR', color: '#ef4444', textColor: '#fff' },
         ],
     },
     {
@@ -79,9 +83,13 @@ const COUNTRIES: CountryConfig[] = [
         minDigits: 10,
         maxDigits: 10,
         operators: [
-            { key: 'orange-ci', name: 'Orange Money', short: 'OM', color: '#f97316', textColor: '#fff' },
-            { key: 'mtn-ci', name: 'MTN MoMo', short: 'MTN', color: '#eab308', textColor: '#000' },
-            { key: 'moov-ci', name: 'Moov Money', short: 'MV', color: '#3b82f6', textColor: '#fff' },
+            {
+                key: 'orange_ci', name: 'Orange Money', short: 'OM', color: '#f97316', textColor: '#fff',
+                otpHint: 'Composez #144*82# sur votre téléphone pour obtenir votre code de paiement, puis saisissez-le ici.',
+            },
+            { key: 'mtn_ci', name: 'MTN MoMo', short: 'MTN', color: '#eab308', textColor: '#000' },
+            { key: 'moov_ci', name: 'Moov Money', short: 'MV', color: '#3b82f6', textColor: '#fff' },
+            { key: 'wave_ci', name: 'Wave', short: 'WV', color: '#06b6d4', textColor: '#fff' },
         ],
     },
     {
@@ -93,8 +101,11 @@ const COUNTRIES: CountryConfig[] = [
         minDigits: 8,
         maxDigits: 8,
         operators: [
-            { key: 'orange-bf', name: 'Orange Money', short: 'OM', color: '#f97316', textColor: '#fff' },
-            { key: 'moov-bf', name: 'Moov Money', short: 'MV', color: '#3b82f6', textColor: '#fff' },
+            {
+                key: 'orange_bf', name: 'Orange Money', short: 'OM', color: '#f97316', textColor: '#fff',
+                otpHint: 'Générez un code de paiement depuis le menu Orange Money (USSD) de votre téléphone, puis saisissez-le ici.',
+            },
+            { key: 'moov_bf', name: 'Moov Money', short: 'MV', color: '#3b82f6', textColor: '#fff' },
         ],
     },
     {
@@ -106,8 +117,8 @@ const COUNTRIES: CountryConfig[] = [
         minDigits: 8,
         maxDigits: 8,
         operators: [
-            { key: 'orange-ml', name: 'Orange Money', short: 'OM', color: '#f97316', textColor: '#fff' },
-            { key: 'moov-ml', name: 'Moov Money', short: 'MV', color: '#3b82f6', textColor: '#fff' },
+            { key: 'orange_ml', name: 'Orange Money', short: 'OM', color: '#f97316', textColor: '#fff' },
+            { key: 'moov_ml', name: 'Moov Money', short: 'MV', color: '#3b82f6', textColor: '#fff' },
         ],
     },
     {
@@ -115,12 +126,13 @@ const COUNTRIES: CountryConfig[] = [
         name: 'Bénin',
         flag: '🇧🇯',
         dialCode: '+229',
-        phonePlaceholder: '97 12 34 56',
+        phonePlaceholder: '01 97 12 34 56',
         minDigits: 8,
         maxDigits: 10,
         operators: [
-            { key: 'mtn-bj', name: 'MTN MoMo', short: 'MTN', color: '#eab308', textColor: '#000' },
-            { key: 'moov-bj', name: 'Moov Money', short: 'MV', color: '#3b82f6', textColor: '#fff' },
+            { key: 'mtn_bj', name: 'MTN MoMo', short: 'MTN', color: '#eab308', textColor: '#000' },
+            { key: 'moov_bj', name: 'Moov Money', short: 'MV', color: '#3b82f6', textColor: '#fff' },
+            { key: 'celtiis_bj', name: 'Celtiis Cash', short: 'CE', color: '#22c55e', textColor: '#fff' },
         ],
     },
 ];
@@ -136,18 +148,21 @@ export const QuickPaymentScreen: React.FC = () => {
 
     // Pays et Opérateur
     const [selectedCountryId, setSelectedCountryId] = useState<string>('TG');
-    const [selectedOperatorKey, setSelectedOperatorKey] = useState<string>('tmoney-tg');
+    const [selectedOperatorKey, setSelectedOperatorKey] = useState<string>('togocel');
 
     // Champs de formulaire
     const [phone, setPhone] = useState('');
+    const [otp, setOtp] = useState('');
 
     const [loading, setLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-    // États de vérification PayDunya
+    // États de vérification SasPay
     const [waitingForPayment, setWaitingForPayment] = useState(false);
-    const [currentInvoiceToken, setCurrentInvoiceToken] = useState<string | null>(null);
+    const [currentPaymentId, setCurrentPaymentId] = useState<string | null>(null);
     const [currentOrderId, setCurrentOrderId] = useState<string | null>(null);
+    const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
+    const [paymentInstructions, setPaymentInstructions] = useState<string[]>([]);
     const [verifying, setVerifying] = useState(false);
     const [issuedAccessCode, setIssuedAccessCode] = useState<string | null>(null);
     const [issuedAccessExpiry, setIssuedAccessExpiry] = useState<number | null>(null);
@@ -158,15 +173,16 @@ export const QuickPaymentScreen: React.FC = () => {
 
     useEffect(() => {
         let mounted = true;
-        getPendingPayDunyaPayment()
+        getPendingSasPayPayment()
             .then((pendingPayment) => {
                 if (!mounted || !pendingPayment) return;
-                setCurrentInvoiceToken(pendingPayment.token);
+                setCurrentPaymentId(pendingPayment.paymentId);
                 setCurrentOrderId(pendingPayment.orderId);
+                setCheckoutUrl(pendingPayment.checkoutUrl);
                 setWaitingForPayment(true);
             })
             .catch((storageError: unknown) => {
-                console.error('Unable to resume pending PayDunya payment.', storageError);
+                console.error('Unable to resume pending SasPay payment.', storageError);
                 if (mounted) setErrorMessage('Impossible de reprendre la vérification du paiement.');
             });
 
@@ -182,7 +198,17 @@ export const QuickPaymentScreen: React.FC = () => {
             setSelectedOperatorKey(country.operators[0].key);
         }
         setPhone('');
+        setOtp('');
         setErrorMessage(null);
+    };
+
+    const resetPendingPayment = async () => {
+        await clearPendingSasPayPayment();
+        setWaitingForPayment(false);
+        setCurrentPaymentId(null);
+        setCurrentOrderId(null);
+        setCheckoutUrl(null);
+        setPaymentInstructions([]);
     };
 
     const grantAccess = async (code: string, expiresAt: string) => {
@@ -196,26 +222,23 @@ export const QuickPaymentScreen: React.FC = () => {
             throw new Error('Le paiement est confirmé, mais le code n’a pas pu être activé sur cet appareil.');
         }
 
-        await clearPendingPayDunyaPayment();
-        setWaitingForPayment(false);
-        setCurrentInvoiceToken(null);
-        setCurrentOrderId(null);
+        await resetPendingPayment();
         setIssuedAccessCode(code);
         setIssuedAccessExpiry(redeemedExpiry);
         setCodeFeedback(null);
     };
 
-    const checkPaymentConfirmation = async (tokenToCheck?: string, orderIdToCheck?: string) => {
-        const token = tokenToCheck || currentInvoiceToken;
+    const checkPaymentConfirmation = async (paymentIdToCheck?: string, orderIdToCheck?: string) => {
+        const paymentId = paymentIdToCheck || currentPaymentId;
         const orderId = orderIdToCheck || currentOrderId;
-        if (!token || !orderId || verificationInProgress.current) return;
+        if (!paymentId || !orderId || verificationInProgress.current) return;
 
         verificationInProgress.current = true;
         setVerifying(true);
         try {
-            const res = await checkPayDunyaPaymentStatus(token, orderId, 'subscription');
+            const res = await checkSasPayPaymentStatus(paymentId, orderId);
             if (!res.success) {
-                setErrorMessage(res.error || 'Impossible de vérifier le paiement auprès de PayDunya.');
+                setErrorMessage(res.error || 'Impossible de vérifier le paiement auprès de SasPay.');
                 return;
             }
 
@@ -227,36 +250,42 @@ export const QuickPaymentScreen: React.FC = () => {
                 }
                 await grantAccess(res.accessCode, res.expiresAt);
             } else if (res.status === 'cancelled' || res.status === 'failed') {
-                await clearPendingPayDunyaPayment();
-                setWaitingForPayment(false);
-                setCurrentInvoiceToken(null);
-                setCurrentOrderId(null);
-                setErrorMessage('Le paiement a été annulé sur votre téléphone ou le délai a expiré.');
+                await resetPendingPayment();
+                setErrorMessage('Le paiement a été refusé, annulé ou le délai a expiré.');
             }
         } catch (verificationError: unknown) {
             setErrorMessage(verificationError instanceof Error
                 ? verificationError.message
-                : 'Impossible de vérifier le paiement auprès de PayDunya.');
+                : 'Impossible de vérifier le paiement auprès de SasPay.');
         } finally {
             verificationInProgress.current = false;
             setVerifying(false);
         }
     };
 
-    // Polling automatique toutes les 4 secondes pendant que l'utilisateur valide son code PIN
+    // Polling automatique toutes les 4 secondes pendant que l'utilisateur valide le paiement
     useEffect(() => {
-        if (!waitingForPayment || !currentInvoiceToken) return;
+        if (!waitingForPayment || !currentPaymentId) return;
 
         const interval = setInterval(() => {
-            checkPaymentConfirmation(currentInvoiceToken, currentOrderId ?? undefined);
+            checkPaymentConfirmation(currentPaymentId, currentOrderId ?? undefined);
         }, 4000);
 
         return () => clearInterval(interval);
-    }, [waitingForPayment, currentInvoiceToken, currentOrderId]);
+    }, [waitingForPayment, currentPaymentId, currentOrderId]);
+
+    const openCheckoutUrl = async (url: string) => {
+        try {
+            await Linking.openURL(url);
+        } catch (openError: unknown) {
+            console.error('Unable to open the SasPay payment page.', openError);
+            setErrorMessage('Impossible d’ouvrir la page de paiement.');
+        }
+    };
 
     const handlePayment = async () => {
         setErrorMessage(null);
-        if (currentInvoiceToken && currentOrderId) {
+        if (currentPaymentId && currentOrderId) {
             setWaitingForPayment(true);
             return;
         }
@@ -271,33 +300,40 @@ export const QuickPaymentScreen: React.FC = () => {
             return;
         }
 
+        const operator = currentCountry.operators.find((op) => op.key === selectedOperatorKey);
+        const cleanOtp = otp.replace(/\D/g, '');
+        if (operator?.otpHint && cleanOtp.length < 4) {
+            setErrorMessage('Saisissez le code de paiement Orange Money obtenu par USSD.');
+            return;
+        }
+
         setLoading(true);
 
         try {
             const orderId = `PASS-${Date.now()}`;
-            const dialDigits = currentCountry.dialCode.replace(/\D/g, '');
-            const fullPhone = cleanDigits.startsWith(dialDigits)
-                ? cleanDigits
-                : `${dialDigits}${cleanDigits}`;
-
-            const result = await initiatePayDunyaPayment(orderId, selectedOperatorKey, fullPhone, {
-                purchaseType: 'subscription',
+            const result = await initiateSasPayPayment({
+                orderId,
+                network: selectedOperatorKey,
+                paymentPhone: cleanDigits,
+                ...(operator?.otpHint ? { otp: cleanOtp } : {}),
             });
 
-            if (!result.success) {
-                setErrorMessage(result.error || 'Erreur lors de l\'envoi de la demande de paiement PayDunya.');
+            if (!result.success || !result.paymentId) {
+                setErrorMessage(result.error || 'Erreur lors de l’envoi de la demande de paiement SasPay.');
                 return;
             }
 
-            if (!result.invoiceToken) {
-                setErrorMessage('PayDunya n’a pas retourné de référence de paiement valide.');
-                return;
-            }
-
-            await savePendingPayDunyaPayment(result.invoiceToken, orderId);
-            setCurrentInvoiceToken(result.invoiceToken);
+            const url = result.checkoutUrl ?? null;
+            await savePendingSasPayPayment({ paymentId: result.paymentId, orderId, checkoutUrl: url });
+            setCurrentPaymentId(result.paymentId);
             setCurrentOrderId(orderId);
+            setCheckoutUrl(url);
+            setPaymentInstructions(result.instructions ?? []);
+            setOtp('');
             setWaitingForPayment(true);
+
+            // Certains réseaux (Wave, Orange Money...) se paient sur une page SasPay et non par push.
+            if (url) await openCheckoutUrl(url);
         } catch (paymentError: unknown) {
             setErrorMessage(paymentError instanceof Error
                 ? paymentError.message
@@ -468,8 +504,25 @@ export const QuickPaymentScreen: React.FC = () => {
                                 maxLength={14}
                             />
                         </View>
+                        {selectedOperator?.otpHint && (
+                            <>
+                                <Text style={[styles.fieldLabel, { marginTop: 14 }]}>Code de paiement Orange Money</Text>
+                                <View style={styles.inputBox}>
+                                    <TextInput
+                                        style={styles.fieldInput}
+                                        placeholder="Ex : 123456"
+                                        placeholderTextColor="#64748b"
+                                        keyboardType="number-pad"
+                                        value={otp}
+                                        onChangeText={setOtp}
+                                        maxLength={8}
+                                    />
+                                </View>
+                                <Text style={styles.helpText}>{selectedOperator.otpHint}</Text>
+                            </>
+                        )}
                         <Text style={styles.helpText}>
-                            Une demande PayDunya sera envoyée sur votre mobile. L’accès sera ouvert uniquement après confirmation du paiement.
+                            Une demande de paiement SasPay sera envoyée sur votre mobile. L’accès sera ouvert uniquement après confirmation du paiement.
                         </Text>
                     </View>
                 </View>
@@ -531,9 +584,33 @@ export const QuickPaymentScreen: React.FC = () => {
                                 ? ' is pending. Approve it on the phone used for payment.'
                                 : ' est en attente. Validez-la sur le téléphone utilisé pour le paiement.'}
                         </Text>
-                        <Text style={[styles.modalSub, { marginTop: 6, color: '#a78bfa' }]}>
-                            Confirmez avec votre code PIN secret sur votre téléphone pour finaliser l'opération.
-                        </Text>
+                        {checkoutUrl ? (
+                            <>
+                                <Text style={[styles.modalSub, { marginTop: 6, color: '#a78bfa' }]}>
+                                    Finalisez le paiement sur la page sécurisée SasPay, puis revenez ici.
+                                </Text>
+                                <TouchableOpacity
+                                    style={[styles.directAccessButton, { marginTop: 14 }]}
+                                    onPress={() => openCheckoutUrl(checkoutUrl)}
+                                    activeOpacity={0.85}
+                                >
+                                    <LinearGradient
+                                        colors={['#06b6d4', '#0ea5e9']}
+                                        style={styles.directAccessGradient}
+                                    >
+                                        <Feather name="external-link" size={16} color="#ffffff" />
+                                        <Text style={styles.directAccessText}>Ouvrir la page de paiement</Text>
+                                    </LinearGradient>
+                                </TouchableOpacity>
+                            </>
+                        ) : (
+                            <Text style={[styles.modalSub, { marginTop: 6, color: '#a78bfa' }]}>
+                                Confirmez avec votre code PIN secret sur votre téléphone pour finaliser l'opération.
+                            </Text>
+                        )}
+                        {paymentInstructions.map((instruction) => (
+                            <Text key={instruction} style={[styles.modalSub, { marginTop: 6 }]}>{instruction}</Text>
+                        ))}
 
                         <View style={styles.waitingStatusBox}>
                             <ActivityIndicator size="small" color="#eab308" />
@@ -548,7 +625,7 @@ export const QuickPaymentScreen: React.FC = () => {
 
                         <TouchableOpacity
                             style={styles.directAccessButton}
-                            onPress={() => checkPaymentConfirmation(currentInvoiceToken ?? undefined, currentOrderId ?? undefined)}
+                            onPress={() => checkPaymentConfirmation(currentPaymentId ?? undefined, currentOrderId ?? undefined)}
                             activeOpacity={0.85}
                             disabled={verifying}
                         >
