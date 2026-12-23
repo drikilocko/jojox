@@ -4,8 +4,11 @@ import { supabase } from './supabase';
 export const ACCESS_EXPIRY_STORAGE_KEY = '@zone-de-papy/paydunya-access-expiry-v1';
 export const ACCESS_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 export const ACCESS_SESSION_IDLE_MS = 10 * 60 * 1000;
-const PENDING_INVOICE_TOKEN_KEY = '@zone-de-papy/pending-invoice-token-v1';
+// Ancien paiement PayDunya en attente : ignoré, effacé au prochain nettoyage.
+const LEGACY_PAYDUNYA_INVOICE_TOKEN_KEY = '@zone-de-papy/pending-invoice-token-v1';
+const PENDING_PAYMENT_ID_KEY = '@zone-de-papy/pending-saspay-payment-id-v1';
 const PENDING_ORDER_ID_KEY = '@zone-de-papy/pending-order-id-v1';
+const PENDING_CHECKOUT_URL_KEY = '@zone-de-papy/pending-saspay-checkout-url-v1';
 const INSTALLATION_ID_KEY = '@zone-de-papy/access-code-installation-id-v1';
 const SAVED_ACCESS_CODE_KEY = '@zone-de-papy/last-issued-access-code-v1';
 const ACCESS_LAST_ACTIVITY_KEY = '@zone-de-papy/access-last-activity-v1';
@@ -18,27 +21,38 @@ export interface SavedAccessCode {
     expiresAt: number;
 }
 
-export interface PendingPayDunyaPayment {
-    token: string;
+export interface PendingSasPayPayment {
+    paymentId: string;
     orderId: string;
+    checkoutUrl: string | null;
 }
 
-export async function getPendingPayDunyaPayment(): Promise<PendingPayDunyaPayment | null> {
-    const values = await AsyncStorage.multiGet([PENDING_INVOICE_TOKEN_KEY, PENDING_ORDER_ID_KEY]);
-    const token = values[0][1];
+export async function getPendingSasPayPayment(): Promise<PendingSasPayPayment | null> {
+    const values = await AsyncStorage.multiGet([
+        PENDING_PAYMENT_ID_KEY,
+        PENDING_ORDER_ID_KEY,
+        PENDING_CHECKOUT_URL_KEY,
+    ]);
+    const paymentId = values[0][1];
     const orderId = values[1][1];
-    return token && orderId ? { token, orderId } : null;
+    return paymentId && orderId ? { paymentId, orderId, checkoutUrl: values[2][1] || null } : null;
 }
 
-export async function savePendingPayDunyaPayment(token: string, orderId: string): Promise<void> {
+export async function savePendingSasPayPayment(payment: PendingSasPayPayment): Promise<void> {
     await AsyncStorage.multiSet([
-        [PENDING_INVOICE_TOKEN_KEY, token],
-        [PENDING_ORDER_ID_KEY, orderId],
+        [PENDING_PAYMENT_ID_KEY, payment.paymentId],
+        [PENDING_ORDER_ID_KEY, payment.orderId],
+        [PENDING_CHECKOUT_URL_KEY, payment.checkoutUrl ?? ''],
     ]);
 }
 
-export async function clearPendingPayDunyaPayment(): Promise<void> {
-    await AsyncStorage.multiRemove([PENDING_INVOICE_TOKEN_KEY, PENDING_ORDER_ID_KEY]);
+export async function clearPendingSasPayPayment(): Promise<void> {
+    await AsyncStorage.multiRemove([
+        PENDING_PAYMENT_ID_KEY,
+        PENDING_ORDER_ID_KEY,
+        PENDING_CHECKOUT_URL_KEY,
+        LEGACY_PAYDUNYA_INVOICE_TOKEN_KEY,
+    ]);
 }
 
 export async function getPaidAccessExpiry(): Promise<number | null> {

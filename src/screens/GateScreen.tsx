@@ -18,7 +18,7 @@ import { useShop } from '../context/ShopContext';
 import {
     getSavedAccessCode,
     getPaidAccessExpiry,
-    getPendingPayDunyaPayment,
+    getPendingSasPayPayment,
     redeemAccessCode,
     SavedAccessCode,
 } from '../lib/access';
@@ -40,7 +40,7 @@ export const GateScreen: React.FC = () => {
 
     useEffect(() => {
         let mounted = true;
-        Promise.all([getPaidAccessExpiry(), getPendingPayDunyaPayment(), getSavedAccessCode()])
+        Promise.all([getPaidAccessExpiry(), getPendingSasPayPayment(), getSavedAccessCode()])
             .then(([expiry, pendingPayment, savedCode]) => {
                 if (!mounted) return;
                 setHasPaidAccess(expiry !== null);
@@ -48,7 +48,7 @@ export const GateScreen: React.FC = () => {
                 setSavedAccessCode(savedCode);
             })
             .catch((accessError: unknown) => {
-                console.error('Unable to verify saved PayDunya access.', accessError);
+                console.error('Unable to verify saved SasPay access.', accessError);
                 if (mounted) setError('Impossible de vérifier votre accès enregistré.');
             })
             .finally(() => {
@@ -168,7 +168,7 @@ export const GateScreen: React.FC = () => {
                                     <Text style={styles.noCodePrompt}>
                                         {hasPaidAccess
                                             ? 'Votre abonnement est actif.'
-                                            : 'Un paiement PayDunya est en attente de vérification.'}
+                                            : 'Un paiement SasPay est en attente de vérification.'}
                                     </Text>
                                 )}
 
@@ -193,7 +193,7 @@ export const GateScreen: React.FC = () => {
                                                             : 'Payer et accéder • 50 $ / mois'}
                                             </Text>
                                             <Text style={styles.buyCodeSubtitle}>
-                                                Accès 30 jours après confirmation • TMoney, Flooz
+                                                Accès 30 jours après confirmation • Mobile Money
                                             </Text>
                                         </View>
                                         {checkingAccess ? (

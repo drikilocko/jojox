@@ -13,7 +13,7 @@ import { useShop } from '../context/ShopContext';
 import { Header } from '../components/Header';
 import { LeafletMapPicker } from '../components/LeafletMapPicker';
 import { getErrorMessage } from '../lib/supabase';
-import { initiatePayDunyaPayment, isValidTogoMobileNumber, usdToXOF } from '../lib/paydunya';
+import { isValidTogoMobileNumber, usdToXOF } from '../lib/saspay';
 import { Order } from '../types';
 
 const CHECKOUT_STEPS = [
@@ -70,7 +70,7 @@ export const CheckoutScreen: React.FC = () => {
     const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
     const [submittedOrder, setSubmittedOrder] = useState<Order | null>(null);
 
-    const [paydunyaLoading, setPaydunyaLoading] = useState(false);
+    const [paymentLoading, setPaymentLoading] = useState(false);
     const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
 
     const isMobileMoney = paymentMethod === 'tmoney' || paymentMethod === 'flooz';
@@ -107,27 +107,10 @@ export const CheckoutScreen: React.FC = () => {
     };
 
     const handleMobileMoneyPayment = async (orderId: string, method: 'tmoney' | 'flooz') => {
-        setPaydunyaLoading(true);
-        try {
-            const operatorKey = method === 'tmoney' ? 'tmoney-tg' : 'flooz-tg';
-            const result = await initiatePayDunyaPayment(
-                orderId,
-                operatorKey,
-                momoPhone || phone
-            );
-
-            if (result.success) {
-                setPaymentMessage(
-                    `${result.message} Montant demandé : ${result.amountXOF?.toLocaleString()} FCFA.`
-                );
-            } else {
-                setOrderError(result.error || 'Erreur PayDunya. Veuillez réessayer.');
-            }
-        } catch (error) {
-            setOrderError(getErrorMessage(error));
-        } finally {
-            setPaydunyaLoading(false);
-        }
+        // La fonction Edge saspay-checkout ne gère que le Pass VIP :
+        // le paiement Mobile Money des commandes boutique n'est pas disponible.
+        console.warn('Shop mobile-money payment is not available.', { orderId, method });
+        setOrderError('Le paiement Mobile Money des commandes boutique n’est pas disponible pour le moment.');
     };
 
     const handlePlaceOrder = async () => {
@@ -149,7 +132,7 @@ export const CheckoutScreen: React.FC = () => {
                 );
             if (!order) return;
 
-            // Si paiement mobile money → lancer PayDunya après création commande
+            // Si paiement mobile money → lancer SasPay après création commande
             if ((paymentMethod === 'tmoney' || paymentMethod === 'flooz') && order) {
                 setSubmittedOrder(order);
                 await handleMobileMoneyPayment(order.id, paymentMethod);
@@ -414,9 +397,9 @@ export const CheckoutScreen: React.FC = () => {
                                             keyboardType="phone-pad"
                                         />
                                     </View>
-                                    <View style={styles.paydunyaBadge}>
-                                        <Text style={styles.paydunyaBadgeText}>
-                                            🔒 Paiement sécurisé via PayDunya
+                                    <View style={styles.paymentBadge}>
+                                        <Text style={styles.paymentBadgeText}>
+                                            🔒 Paiement sécurisé via SasPay
                                         </Text>
                                     </View>
                                 </View>
@@ -539,13 +522,13 @@ export const CheckoutScreen: React.FC = () => {
                                     loading && styles.placeOrderBtnLoading,
                                 ]}
                                 onPress={handlePlaceOrder}
-                                disabled={loading || paydunyaLoading}
+                                disabled={loading || paymentLoading}
                             >
-                                {(loading || paydunyaLoading) ? (
+                                {(loading || paymentLoading) ? (
                                     <>
                                         <ActivityIndicator size="small" color="#ffffff" />
                                         <Text style={styles.placeOrderBtnText}>
-                                            {paydunyaLoading ? 'CONNEXION PAYDUNYA...' : 'TRAITEMENT...'}
+                                            {paymentLoading ? 'CONNEXION SASPAY...' : 'TRAITEMENT...'}
                                         </Text>
                                     </>
                                 ) : (
@@ -564,7 +547,7 @@ export const CheckoutScreen: React.FC = () => {
                             </TouchableOpacity>
 
                             {isMobileMoney && (
-                                <Text style={styles.paydunyaNote}>
+                                <Text style={styles.paymentNote}>
                                     Tu recevras une demande de paiement {paymentMethod === 'tmoney' ? 'T-Money' : 'Moov Flooz'} sur ton téléphone. Valide-la pour terminer la commande.
                                 </Text>
                             )}
@@ -879,7 +862,7 @@ const styles = StyleSheet.create({
         fontWeight: '700',
         letterSpacing: 0.5,
     },
-    paydunyaBadge: {
+    paymentBadge: {
         backgroundColor: '#f0fdf4',
         borderRadius: 10,
         paddingVertical: 8,
@@ -888,7 +871,7 @@ const styles = StyleSheet.create({
         borderColor: '#bbf7d0',
         alignItems: 'center',
     },
-    paydunyaBadgeText: {
+    paymentBadgeText: {
         fontSize: 12,
         fontWeight: '700',
         color: '#166534',
@@ -1033,7 +1016,7 @@ const styles = StyleSheet.create({
         fontWeight: '900',
         letterSpacing: 0.5,
     },
-    paydunyaNote: {
+    paymentNote: {
         marginTop: 12,
         fontSize: 12,
         color: '#64748b',

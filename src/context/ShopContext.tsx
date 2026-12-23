@@ -192,7 +192,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 }
             })
             .catch((error: unknown) => {
-                console.error('Unable to verify saved PayDunya access.', error);
+                console.error('Unable to verify saved SasPay access.', error);
                 setIsSiteUnlocked(false);
                 setActiveScreen('gate');
             });
@@ -688,7 +688,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setOrders((prev) => [newOrder, ...prev]);
         setCart([]); // Vide le panier après commande réussie
 
-        // Pour TMoney/Flooz → ne pas naviguer tout de suite (PayDunya confirme async)
+        // Pour TMoney/Flooz → ne pas naviguer tout de suite (SasPay confirme async)
         const isMobileMoney = paymentMethod === 'tmoney' || paymentMethod === 'flooz';
         if (!isMobileMoney) {
             navigateTo('order-success');
