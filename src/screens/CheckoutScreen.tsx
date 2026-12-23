@@ -71,7 +71,7 @@ export const CheckoutScreen: React.FC = () => {
     const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
     const [submittedOrder, setSubmittedOrder] = useState<Order | null>(null);
 
-    const [paydunyaLoading, setPaydunyaLoading] = useState(false);
+    const [saspayLoading, setSaspayLoading] = useState(false);
     const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
 
     const isMobileMoney = paymentMethod === 'tmoney' || paymentMethod === 'flooz';
@@ -108,7 +108,7 @@ export const CheckoutScreen: React.FC = () => {
     };
 
     const handleMobileMoneyPayment = async (orderId: string, method: 'tmoney' | 'flooz') => {
-        setPaydunyaLoading(true);
+        setSaspayLoading(true);
         try {
             const operatorKey = method === 'tmoney' ? 'tmoney-tg' : 'flooz-tg';
             const result = await initiateSasPayPayment(
@@ -128,7 +128,7 @@ export const CheckoutScreen: React.FC = () => {
         } catch (error) {
             setOrderError(getErrorMessage(error));
         } finally {
-            setPaydunyaLoading(false);
+            setSaspayLoading(false);
         }
     };
 
@@ -416,8 +416,8 @@ export const CheckoutScreen: React.FC = () => {
                                             keyboardType="phone-pad"
                                         />
                                     </View>
-                                    <View style={styles.paydunyaBadge}>
-                                        <Text style={styles.paydunyaBadgeText}>
+                                    <View style={styles.saspayBadge}>
+                                        <Text style={styles.saspayBadgeText}>
                                             🔒 Paiement sécurisé via SasPay
                                         </Text>
                                     </View>
@@ -541,13 +541,13 @@ export const CheckoutScreen: React.FC = () => {
                                     loading && styles.placeOrderBtnLoading,
                                 ]}
                                 onPress={handlePlaceOrder}
-                                disabled={loading || paydunyaLoading}
+                                disabled={loading || saspayLoading}
                             >
-                                {(loading || paydunyaLoading) ? (
+                                {(loading || saspayLoading) ? (
                                     <>
                                         <ActivityIndicator size="small" color="#ffffff" />
                                         <Text style={styles.placeOrderBtnText}>
-                                            {paydunyaLoading ? 'CONNEXION SASPAY...' : 'TRAITEMENT...'}
+                                            {saspayLoading ? 'CONNEXION SASPAY...' : 'TRAITEMENT...'}
                                         </Text>
                                     </>
                                 ) : (
@@ -566,7 +566,7 @@ export const CheckoutScreen: React.FC = () => {
                             </TouchableOpacity>
 
                             {isMobileMoney && (
-                                <Text style={styles.paydunyaNote}>
+                                <Text style={styles.saspayNote}>
                                     Tu recevras une demande de paiement {paymentMethod === 'tmoney' ? 'T-Money' : 'Moov Flooz'} sur ton téléphone. Valide-la pour terminer la commande.
                                 </Text>
                             )}
@@ -881,7 +881,7 @@ const styles = StyleSheet.create({
         fontWeight: '700',
         letterSpacing: 0.5,
     },
-    paydunyaBadge: {
+    saspayBadge: {
         backgroundColor: '#f0fdf4',
         borderRadius: 10,
         paddingVertical: 8,
@@ -890,7 +890,7 @@ const styles = StyleSheet.create({
         borderColor: '#bbf7d0',
         alignItems: 'center',
     },
-    paydunyaBadgeText: {
+    saspayBadgeText: {
         fontSize: 12,
         fontWeight: '700',
         color: '#166534',
@@ -1035,7 +1035,7 @@ const styles = StyleSheet.create({
         fontWeight: '900',
         letterSpacing: 0.5,
     },
-    paydunyaNote: {
+    saspayNote: {
         marginTop: 12,
         fontSize: 12,
         color: '#64748b',

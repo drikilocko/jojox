@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     View,
     Text,
@@ -187,16 +187,22 @@ export const QuickPaymentScreen: React.FC = () => {
         setShowSuccessModal(true);
     };
 
+    const checkingRef = useRef(false);
+    const deliveredRef = useRef(false);
+
     // Vérifier auprès de SasPay si le code PIN a été validé sur le téléphone
     const checkPaymentConfirmation = async (tokenToCheck?: string) => {
         const token = tokenToCheck || currentInvoiceToken;
-        if (!token) return;
+        if (!token || checkingRef.current || deliveredRef.current) return;
 
+        checkingRef.current = true;
         setVerifying(true);
         try {
             const res = await checkSasPayPaymentStatus(token);
-            if (res.status === 'completed') {
-                // Paiement mobile confirmé par SasPay !
+            if (res.status === 'completed' && !deliveredRef.current) {
+                // Paiement mobile confirmé par SasPay ! (une seule fois)
+                deliveredRef.current = true;
+                setWaitingForPayment(false);
                 await deliverCodeAndFinish();
             } else if (res.status === 'cancelled' || res.status === 'failed') {
                 setWaitingForPayment(false);
@@ -205,6 +211,7 @@ export const QuickPaymentScreen: React.FC = () => {
         } catch {
             // En attente
         } finally {
+            checkingRef.current = false;
             setVerifying(false);
         }
     };
@@ -216,8 +223,13 @@ export const QuickPaymentScreen: React.FC = () => {
         const interval = setInterval(() => {
             checkPaymentConfirmation(currentInvoiceToken);
         }, 4000);
+        // On arrete d'attendre apres 5 minutes
+        const timeout = setTimeout(() => {
+            setWaitingForPayment(false);
+            setErrorMessage('Aucune confirmation reçue après 5 minutes. Si tu as payé, appuie sur vérifier ou contacte le support.');
+        }, 5 * 60 * 1000);
 
-        return () => clearInterval(interval);
+        return () => { clearInterval(interval); clearTimeout(timeout); };
     }, [waitingForPayment, currentInvoiceToken]);
 
     const handlePayment = async () => {
@@ -265,6 +277,7 @@ export const QuickPaymentScreen: React.FC = () => {
                 if (result.checkoutUrl) Linking.openURL(result.checkoutUrl);
 
                 if (result.invoiceToken) {
+                    deliveredRef.current = false;
                     setCurrentInvoiceToken(result.invoiceToken);
                     setWaitingForPayment(true);
                     setLoading(false);

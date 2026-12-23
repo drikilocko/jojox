@@ -8,7 +8,13 @@
 //                                      force le code reseau SasPay d'un operateur
 //                                      (sinon il est detecte automatiquement via GET /networks/)
 
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
 type Rec = Record<string, unknown>;
+
+// Montants fixes cote serveur : le client ne peut jamais choisir ce qu'il paie
+const VIP_PRICE_XOF = Number(Deno.env.get('SASPAY_VIP_PRICE_XOF') || 30500);
+const USD_TO_XOF = 610; // meme taux que usdToXOF() dans src/lib/saspay.ts
 
 // operatorKey de l'app -> pays ISO, indicatif, mots-cles pour trouver le reseau SasPay
 const COUNTRIES: Record<string, { iso: string; dial: string }> = {
@@ -129,16 +135,16 @@ async function resolveNetwork(apiUrl: string, key: string, operatorKey: string):
 }
 
 function toE164(phone: string, dial: string) {
-    const digits = phone.replace(/\D/g, '');
+    const digits = phone.replace(/\D/g, '').replace(/^00/, '');
     return '+' + (digits.startsWith(dial) && digits.length > dial.length + 6 ? digits : dial + digits);
 }
 
 function mapStatus(s: string) {
     switch (s.toUpperCase()) {
         case 'SUCCESS': return 'completed';
-        case 'FAILED': return 'failed';
+        case 'PENDING': return 'pending';
         case 'CANCELLED': return 'cancelled';
-        default: return 'pending';
+        default: return 'failed'; // FAILED, EXPIRED, ... : on arrete d'attendre
     }
 }
 
@@ -176,25 +182,55 @@ Deno.serve(async (req) => {
         }
 
         // ── Initier un paiement ──
-        const { orderId, operatorKey, paymentPhone, customerName, customerEmail, amountXOF } = payload;
+        const { orderId, operatorKey, paymentPhone, customerName, customerEmail } = payload;
         if (typeof orderId !== 'string' || !orderId.trim()) return jsonResp({ error: 'orderId invalide.' }, 400);
         const parsed = typeof operatorKey === 'string' ? parseOperatorKey(operatorKey) : null;
         if (!parsed) return jsonResp({ error: 'Operateur non supporte: ' + String(operatorKey) }, 400);
         if (typeof paymentPhone !== 'string' || !/^\d{6,15}$/.test(paymentPhone.replace(/\D/g, '')))
             return jsonResp({ error: 'Numero de telephone invalide.' }, 400);
 
+        // Montant determine uniquement cote serveur
+        let amount: number;
+        let description: string;
+        let orderName = '';
+        if (orderId.startsWith('PASS-')) {
+            amount = VIP_PRICE_XOF;
+            description = 'Pass Videos VIP 30 Jours - Zone de Papy';
+        } else {
+            // Commande boutique : on lit le total dans la table orders, pour l'utilisateur connecte
+            const authorization = req.headers.get('Authorization') ?? '';
+            const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+                global: { headers: { Authorization: authorization } },
+            });
+            const { data: { user } } = await sb.auth.getUser();
+            if (!user) return jsonResp({ error: 'Session invalide. Reconnecte-toi.' }, 401);
+            const { data: order, error: orderError } = await sb
+                .from('orders')
+                .select('id, total, shipping_address')
+                .eq('id', orderId.trim())
+                .eq('user_id', user.id)
+                .maybeSingle();
+            if (orderError) return jsonResp({ error: 'Impossible de verifier la commande.' }, 500);
+            if (!order) return jsonResp({ error: 'Commande introuvable.' }, 404);
+            amount = Math.round(Number(order.total) * USD_TO_XOF);
+            description = `Commande ${order.id} - Zone de Papy`;
+            if (isRec(order.shipping_address)) orderName = str(order.shipping_address.fullName);
+            if (!customerEmail && user.email) payload.customerEmail = user.email;
+        }
+        if (!Number.isFinite(amount) || amount <= 0) return jsonResp({ error: 'Montant invalide.' }, 400);
+
         const network = await resolveNetwork(apiUrl, key, operatorKey as string);
-        const name = (typeof customerName === 'string' && customerName.trim()) ? customerName.trim() : 'Client VIP';
+        const name = (typeof customerName === 'string' && customerName.trim()) ? customerName.trim() : (orderName || 'Client VIP');
         const [firstName, ...rest] = name.split(/\s+/);
-        const email = (typeof customerEmail === 'string' && customerEmail.trim()) ? customerEmail.trim() : 'vip@zonedepapy.com';
-        const amount = (typeof amountXOF === 'number' && amountXOF > 0) ? Math.round(amountXOF) : 30500;
+        const emailIn = str(payload.customerEmail).trim();
+        const email = emailIn || 'vip@zonedepapy.com';
 
         const r = await saspay(apiUrl, key, 'POST', '/payments/softpay/', {
             amount: amount.toFixed(2),
             currency: 'XOF',
             country: parsed.country.iso,
             network,
-            description: `Zone de Papy - commande ${orderId}`,
+            description,
             customer: {
                 email,
                 first_name: firstName,
@@ -203,11 +239,13 @@ Deno.serve(async (req) => {
             },
         });
         if (!r.ok || !isRec(r.data)) return jsonResp({ error: r.error || 'Reponse SasPay invalide.' }, 502);
+        const paymentId = r.data.id == null ? '' : String(r.data.id);
+        if (!paymentId) return jsonResp({ error: 'SasPay n\'a pas renvoye d\'identifiant de paiement.' }, 502);
 
         return jsonResp({
             message: str(r.data.instructions) || str(r.data.message) || 'Demande envoyee. Valide le paiement sur ton telephone.',
             amountXOF: amount,
-            invoiceToken: str(r.data.id),
+            invoiceToken: paymentId,
             checkoutUrl: str(r.data.checkout_url) || undefined,
         }, 200);
     } catch (e) {
