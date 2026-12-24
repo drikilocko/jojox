@@ -23,6 +23,7 @@ The app calls the `saspay-checkout` Edge Function; SasPay is never called from t
 3. Optional secrets:
    - `SASPAY_API_BASE_URL`: defaults to `https://api.saspay.me/api/v1`. For tests, set `https://sandbox-api.saspay.me/api/v1` with a sandbox `sk_test_...` key. An `sk_test_` key used against the live URL is live. In the sandbox, the last digit of the phone number sets the outcome: 0 success, 1 failure, 2 insufficient balance, 9 stays pending.
    - `SASPAY_CUSTOMER_EMAIL`: email sent to SasPay as the customer email (SasPay requires one). Defaults to `vip@zonedepapy.com`.
+   - Production values are listed in `saspay.env.example`; add them under **Supabase → Edge Functions → Secrets**. Keep `SASPAY_SECRET_KEY` out of the app's `.env.local`.
 4. Deploy from the project root:
 
    ```sh
