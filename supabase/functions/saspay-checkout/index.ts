@@ -352,8 +352,11 @@ const handleCreateHostedVipCheckout = async (payload: Rec): Promise<Response> =>
         return jsonResp({ error: 'Saisissez une adresse e-mail valide.' }, 400);
     }
 
-    for (const status of ['PAID', 'PENDING'] as const) {
-        const existing = await findExistingSession(orderId, status);
+    // Both lookups run at the same time; a PAID session still takes priority over a PENDING one.
+    const statuses = ['PAID', 'PENDING'] as const;
+    const lookups = await Promise.all(statuses.map((status) => findExistingSession(orderId, status)));
+    for (const [index, status] of statuses.entries()) {
+        const existing = lookups[index];
         if (existing.error) return jsonResp({ error: existing.error }, 502);
         if (!existing.complete) {
             return jsonResp({ error: 'Impossible de vérifier qu’aucune session de paiement en double n’existe.' }, 503);

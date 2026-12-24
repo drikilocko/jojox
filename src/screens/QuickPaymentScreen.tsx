@@ -32,6 +32,7 @@ import {
 } from '../lib/access';
 import { copyAccessCode, downloadAccessCode } from '../lib/accessCodeFiles';
 import { PAYMENT_BG_IMAGE } from '../data/media';
+import { TopProgressBar } from '../components/TopProgressBar';
 
 interface CountryConfig {
     id: string;
@@ -295,15 +296,39 @@ export const QuickPaymentScreen: React.FC = () => {
         }
     };
 
-    // Polling automatique toutes les 4 secondes pendant que l'utilisateur valide le paiement
+    // Vérification automatique pendant que l'utilisateur valide le paiement :
+    // toutes les 2,5 s pendant les 2 premières minutes, puis toutes les 5 s,
+    // et tout de suite quand il revient sur la page (après Wave, l'appli Mobile Money…).
     useEffect(() => {
         if (!waitingForPayment || !currentPaymentId) return;
 
-        const interval = setInterval(() => {
-            checkPaymentConfirmation(currentPaymentId, currentOrderId ?? undefined);
-        }, 4000);
+        const check = () => checkPaymentConfirmation(currentPaymentId, currentOrderId ?? undefined);
+        const startedAt = Date.now();
+        let timer: ReturnType<typeof setTimeout>;
+        const schedule = () => {
+            const delay = Date.now() - startedAt < 120000 ? 2500 : 5000;
+            timer = setTimeout(() => {
+                check();
+                schedule();
+            }, delay);
+        };
+        schedule();
 
-        return () => clearInterval(interval);
+        const handleReturn = () => {
+            if (typeof document === 'undefined' || !document.hidden) check();
+        };
+        if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+            window.addEventListener('focus', handleReturn);
+            document.addEventListener('visibilitychange', handleReturn);
+        }
+
+        return () => {
+            clearTimeout(timer);
+            if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+                window.removeEventListener('focus', handleReturn);
+                document.removeEventListener('visibilitychange', handleReturn);
+            }
+        };
     }, [waitingForPayment, currentPaymentId, currentOrderId, currentPaymentKind]);
 
     const openCheckoutUrl = async (url: string) => {
@@ -489,6 +514,7 @@ export const QuickPaymentScreen: React.FC = () => {
                 colors={['rgba(7, 9, 15, 0.85)', 'rgba(7, 9, 15, 0.94)', '#07090f']}
                 style={StyleSheet.absoluteFill}
             />
+            <TopProgressBar active={!issuedAccessCode && (loading || verifying || waitingForPayment)} />
 
             {/* Header / Bouton Retour */}
             <View style={styles.header}>
