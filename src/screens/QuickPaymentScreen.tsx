@@ -16,11 +16,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import { LocalizedText as Text, useLanguage, translateText } from '../context/LanguageContext';
 import { useShop } from '../context/ShopContext';
-import { checkSasPayPaymentStatus, initiateSasPayPayment } from '../lib/saspay';
+import { checkSasPayPaymentStatus, createSasPayHostedCheckout, initiateSasPayPayment } from '../lib/saspay';
 import {
     clearPendingSasPayPayment,
     getPendingSasPayPayment,
-    getPendingSasPayOrderId,
+    getPendingSasPayOrder,
     redeemAccessCode,
     savePendingSasPayOrderId,
     savePendingSasPayPayment,
@@ -108,7 +108,7 @@ const COUNTRIES: CountryConfig[] = [
 ];
 
 export const QuickPaymentScreen: React.FC = () => {
-    const { navigateTo } = useShop();
+    const { navigateTo, user } = useShop();
     const { language } = useLanguage();
 
     // Abonnement mensuel fixe : 30 500 XOF, affichés aussi en USD à titre indicatif.
@@ -120,6 +120,9 @@ export const QuickPaymentScreen: React.FC = () => {
     const [selectedOperatorKey, setSelectedOperatorKey] = useState('togocel');
     const [phone, setPhone] = useState('');
     const [otp, setOtp] = useState('');
+    const [customerName, setCustomerName] = useState(user?.name || '');
+    const [customerEmail, setCustomerEmail] = useState(user?.email || '');
+    const [showOtherMethods, setShowOtherMethods] = useState(false);
 
     const [loading, setLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -128,6 +131,7 @@ export const QuickPaymentScreen: React.FC = () => {
     const [waitingForPayment, setWaitingForPayment] = useState(false);
     const [currentPaymentId, setCurrentPaymentId] = useState<string | null>(null);
     const [currentOrderId, setCurrentOrderId] = useState<string | null>(null);
+    const [currentPaymentKind, setCurrentPaymentKind] = useState<'checkout' | 'softpay'>('softpay');
     const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
     const [paymentInstructions, setPaymentInstructions] = useState<string[]>([]);
     const [verifying, setVerifying] = useState(false);
@@ -135,9 +139,15 @@ export const QuickPaymentScreen: React.FC = () => {
     const [issuedAccessExpiry, setIssuedAccessExpiry] = useState<number | null>(null);
     const [codeFeedback, setCodeFeedback] = useState<string | null>(null);
     const verificationInProgress = useRef(false);
+    const paymentStartInProgress = useRef(false);
 
     const currentCountry = COUNTRIES.find((country) => country.id === selectedCountryId) || COUNTRIES[0];
     const selectedOperator = currentCountry.operators.find((operator) => operator.key === selectedOperatorKey);
+
+    useEffect(() => {
+        if (user?.name) setCustomerName((current) => current || user.name);
+        if (user?.email) setCustomerEmail((current) => current || user.email);
+    }, [user?.name, user?.email]);
 
     useEffect(() => {
         let mounted = true;
@@ -146,6 +156,7 @@ export const QuickPaymentScreen: React.FC = () => {
                 if (!mounted || !pendingPayment) return;
                 setCurrentPaymentId(pendingPayment.paymentId);
                 setCurrentOrderId(pendingPayment.orderId);
+                setCurrentPaymentKind(pendingPayment.kind);
                 setCheckoutUrl(pendingPayment.checkoutUrl);
                 setWaitingForPayment(true);
             })
@@ -172,6 +183,7 @@ export const QuickPaymentScreen: React.FC = () => {
         setWaitingForPayment(false);
         setCurrentPaymentId(null);
         setCurrentOrderId(null);
+        setCurrentPaymentKind('softpay');
         setCheckoutUrl(null);
         setPaymentInstructions([]);
     };
@@ -201,7 +213,7 @@ export const QuickPaymentScreen: React.FC = () => {
         verificationInProgress.current = true;
         setVerifying(true);
         try {
-            const res = await checkSasPayPaymentStatus(paymentId, orderId);
+            const res = await checkSasPayPaymentStatus(paymentId, orderId, currentPaymentKind);
             if (!res.success) {
                 setErrorMessage(res.error || 'Impossible de vérifier le paiement auprès de SasPay.');
                 return;
@@ -237,7 +249,7 @@ export const QuickPaymentScreen: React.FC = () => {
         }, 4000);
 
         return () => clearInterval(interval);
-    }, [waitingForPayment, currentPaymentId, currentOrderId]);
+    }, [waitingForPayment, currentPaymentId, currentOrderId, currentPaymentKind]);
 
     const openCheckoutUrl = async (url: string) => {
         try {
@@ -271,12 +283,20 @@ export const QuickPaymentScreen: React.FC = () => {
             return;
         }
 
+        if (paymentStartInProgress.current) return;
+        paymentStartInProgress.current = true;
         setLoading(true);
 
         try {
-            const orderId = currentOrderId || await getPendingSasPayOrderId() || `PASS-${Date.now()}`;
-            await savePendingSasPayOrderId(orderId);
+            const pendingOrder = await getPendingSasPayOrder();
+            const orderId = currentPaymentKind === 'softpay' && currentOrderId
+                ? currentOrderId
+                : pendingOrder?.kind === 'softpay'
+                    ? pendingOrder.orderId
+                    : `PASS-${Date.now()}`;
+            await savePendingSasPayOrderId(orderId, 'softpay');
             setCurrentOrderId(orderId);
+            setCurrentPaymentKind('softpay');
             const result = await initiateSasPayPayment({
                 orderId,
                 network: selectedOperatorKey,
@@ -294,6 +314,7 @@ export const QuickPaymentScreen: React.FC = () => {
                 paymentId: result.paymentId,
                 orderId,
                 checkoutUrl: url,
+                kind: 'softpay',
             });
             setCurrentPaymentId(result.paymentId);
             setCurrentOrderId(orderId);
@@ -308,6 +329,73 @@ export const QuickPaymentScreen: React.FC = () => {
                 ? paymentError.message
                 : 'Une erreur est survenue lors de l\'initiation du paiement.');
         } finally {
+            paymentStartInProgress.current = false;
+            setLoading(false);
+        }
+    };
+
+    const handleHostedCheckout = async () => {
+        setErrorMessage(null);
+        if (currentPaymentId && currentOrderId) {
+            setWaitingForPayment(true);
+            return;
+        }
+
+        const normalizedName = customerName.trim();
+        const normalizedEmail = customerEmail.trim();
+        if (!normalizedName) {
+            setErrorMessage(language === 'en' ? 'Enter your name.' : 'Saisissez votre nom.');
+            return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+            setErrorMessage(language === 'en' ? 'Enter a valid email address.' : 'Saisissez une adresse e-mail valide.');
+            return;
+        }
+
+        if (paymentStartInProgress.current) return;
+        paymentStartInProgress.current = true;
+        setLoading(true);
+        try {
+            const pendingOrder = await getPendingSasPayOrder();
+            const orderId = currentPaymentKind === 'checkout' && currentOrderId
+                ? currentOrderId
+                : pendingOrder?.kind === 'checkout'
+                    ? pendingOrder.orderId
+                    : `PASS-${Date.now()}`;
+            await savePendingSasPayOrderId(orderId, 'checkout');
+            setCurrentOrderId(orderId);
+            setCurrentPaymentKind('checkout');
+
+            const result = await createSasPayHostedCheckout({
+                orderId,
+                customerName: normalizedName,
+                customerEmail: normalizedEmail,
+            });
+            if (!result.success || !result.sessionId) {
+                setErrorMessage(result.error || 'Impossible de créer la session SasPay.');
+                return;
+            }
+
+            const url = result.checkoutUrl ?? null;
+            await savePendingSasPayPayment({
+                paymentId: result.sessionId,
+                orderId,
+                checkoutUrl: url,
+                kind: 'checkout',
+            });
+            setCurrentPaymentId(result.sessionId);
+            setCurrentOrderId(orderId);
+            setCurrentPaymentKind('checkout');
+            setCheckoutUrl(url);
+            setPaymentInstructions([]);
+            setWaitingForPayment(true);
+            if (url) await openCheckoutUrl(url);
+        } catch (paymentError: unknown) {
+            setErrorMessage(paymentError instanceof Error
+                ? paymentError.message
+                : 'Impossible de créer la session de paiement SasPay.');
+        } finally {
+            paymentStartInProgress.current = false;
             setLoading(false);
         }
     };
@@ -530,7 +618,85 @@ export const QuickPaymentScreen: React.FC = () => {
                             </>
                         )}
                     </LinearGradient>
-                </TouchableOpacity>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={[styles.directAccessButton, { marginTop: 12 }]}
+                            activeOpacity={0.85}
+                            onPress={() => setShowOtherMethods((visible) => !visible)}
+                        >
+                            <LinearGradient
+                                colors={['#0f766e', '#0891b2']}
+                                style={styles.directAccessGradient}
+                            >
+                                <Feather name="credit-card" size={16} color="#ffffff" />
+                                <Text style={styles.directAccessText}>
+                                    {language === 'en'
+                                        ? 'Other SasPay methods: cards, bank transfers, more'
+                                        : 'Autres moyens SasPay : cartes, virements, autres'}
+                                </Text>
+                                <Feather name={showOtherMethods ? 'chevron-up' : 'chevron-down'} size={16} color="#ffffff" />
+                            </LinearGradient>
+                        </TouchableOpacity>
+
+                        {showOtherMethods && (
+                            <View style={[styles.formContainer, { marginTop: 10 }]}>
+                                <Text style={styles.sectionTitle}>
+                                    {language === 'en' ? 'Continue on SasPay' : 'Continuer sur SasPay'}
+                                </Text>
+                                <Text style={styles.fieldLabel}>{language === 'en' ? 'Full name' : 'Nom complet'}</Text>
+                                <View style={styles.inputBox}>
+                                    <TextInput
+                                        style={styles.fieldInput}
+                                        placeholder={language === 'en' ? 'Your name' : 'Votre nom'}
+                                        placeholderTextColor="#64748b"
+                                        value={customerName}
+                                        onChangeText={setCustomerName}
+                                        autoCapitalize="words"
+                                        maxLength={120}
+                                    />
+                                </View>
+                                <Text style={[styles.fieldLabel, { marginTop: 14 }]}>E-mail</Text>
+                                <View style={styles.inputBox}>
+                                    <TextInput
+                                        style={styles.fieldInput}
+                                        placeholder="nom@exemple.com"
+                                        placeholderTextColor="#64748b"
+                                        keyboardType="email-address"
+                                        autoCapitalize="none"
+                                        autoComplete="email"
+                                        value={customerEmail}
+                                        onChangeText={setCustomerEmail}
+                                        maxLength={254}
+                                    />
+                                </View>
+                                <Text style={styles.helpText}>
+                                    {language === 'en'
+                                        ? 'Choose any other payment method enabled for your country on SasPay. The final amount and fees are shown there before payment.'
+                                        : 'Choisissez sur SasPay tout autre moyen activé pour votre pays. Le montant final et les frais y seront affichés avant paiement.'}
+                                </Text>
+                                <TouchableOpacity
+                                    style={[styles.directAccessButton, { marginTop: 10 }]}
+                                    onPress={handleHostedCheckout}
+                                    disabled={loading}
+                                    activeOpacity={0.85}
+                                >
+                                    <LinearGradient
+                                        colors={['#8b5cf6', '#6366f1']}
+                                        style={styles.directAccessGradient}
+                                    >
+                                        {loading ? (
+                                            <ActivityIndicator size="small" color="#ffffff" />
+                                        ) : (
+                                            <Feather name="external-link" size={16} color="#ffffff" />
+                                        )}
+                                        <Text style={styles.directAccessText}>
+                                            {language === 'en' ? 'Open SasPay checkout' : 'Ouvrir le checkout SasPay'}
+                                        </Text>
+                                    </LinearGradient>
+                                </TouchableOpacity>
+                            </View>
+                        )}
             </ScrollView>
 
             <Modal
@@ -542,20 +708,24 @@ export const QuickPaymentScreen: React.FC = () => {
                 <View style={styles.modalOverlay}>
                     <View style={styles.modalContent}>
                         <View style={[styles.modalIconRing, { backgroundColor: 'rgba(234, 179, 8, 0.15)', borderColor: 'rgba(234, 179, 8, 0.35)' }]}>
-                            <Feather name="smartphone" size={32} color="#eab308" />
+                            <Feather
+                                name={currentPaymentKind === 'checkout' ? 'credit-card' : 'smartphone'}
+                                size={32}
+                                color="#eab308"
+                            />
                         </View>
 
-                        <Text style={styles.modalTitle}>Validation sur votre Mobile</Text>
+                        <Text style={styles.modalTitle}>
+                            {currentPaymentKind === 'checkout' ? 'Paiement SasPay' : 'Validation sur votre Mobile'}
+                        </Text>
                         <Text style={styles.modalSub}>
-                            {language === 'en'
-                                ? 'A payment request for '
-                                : 'Une demande de '}
-                            <Text style={{ fontWeight: '800', color: '#ffffff' }}>
-                                {priceFCFA.toLocaleString(numberLocale)} {language === 'en' ? 'CFA francs' : 'FCFA'}
-                            </Text>
-                            {language === 'en'
-                                ? ' is pending. Approve it on the phone used for payment.'
-                                : ' est en attente. Validez-la sur le téléphone utilisé pour le paiement.'}
+                            {currentPaymentKind === 'checkout'
+                                ? language === 'en'
+                                    ? 'Complete your payment on the secure SasPay page, then return to the app.'
+                                    : 'Finalisez le paiement sur la page sécurisée SasPay, puis revenez dans l’application.'
+                                : language === 'en'
+                                    ? `A payment request for ${priceFCFA.toLocaleString(numberLocale)} CFA francs is pending. Approve it on your phone.`
+                                    : `Une demande de ${priceFCFA.toLocaleString(numberLocale)} FCFA est en attente. Validez-la sur votre téléphone.`}
                         </Text>
                         {checkoutUrl ? (
                             <>
@@ -578,7 +748,9 @@ export const QuickPaymentScreen: React.FC = () => {
                             </>
                         ) : (
                             <Text style={[styles.modalSub, { marginTop: 6, color: '#a78bfa' }]}>
-                                Confirmez avec votre code PIN secret sur votre téléphone pour finaliser l'opération.
+                                {currentPaymentKind === 'checkout'
+                                    ? 'La session de paiement est en attente. Ouvrez la page SasPay pour la finaliser.'
+                                    : 'Confirmez avec votre code PIN secret sur votre téléphone pour finaliser l’opération.'}
                             </Text>
                         )}
                         {paymentInstructions.map((instruction) => (
@@ -587,7 +759,11 @@ export const QuickPaymentScreen: React.FC = () => {
                         <View style={styles.waitingStatusBox}>
                             <ActivityIndicator size="small" color="#eab308" />
                             <Text style={styles.waitingStatusText}>
-                                {verifying ? 'Vérification du paiement...' : 'En attente de votre code PIN...'}
+                                {verifying
+                                    ? 'Vérification du paiement...'
+                                    : currentPaymentKind === 'checkout'
+                                        ? 'En attente de confirmation SasPay...'
+                                        : 'En attente de votre code PIN...'}
                             </Text>
                         </View>
 

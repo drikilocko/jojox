@@ -9,6 +9,7 @@ const LEGACY_ACCESS_EXPIRY_SUFFIX = 'access-expiry-v1';
 const PENDING_PAYMENT_ID_KEY = '@zone-de-papy/pending-saspay-payment-id-v1';
 const PENDING_ORDER_ID_KEY = '@zone-de-papy/pending-order-id-v1';
 const PENDING_CHECKOUT_URL_KEY = '@zone-de-papy/pending-saspay-checkout-url-v1';
+const PENDING_PAYMENT_KIND_KEY = '@zone-de-papy/pending-saspay-payment-kind-v1';
 const INSTALLATION_ID_KEY = '@zone-de-papy/access-code-installation-id-v1';
 const SAVED_ACCESS_CODE_KEY = '@zone-de-papy/last-issued-access-code-v1';
 const ACCESS_LAST_ACTIVITY_KEY = '@zone-de-papy/access-last-activity-v1';
@@ -25,6 +26,12 @@ export interface PendingSasPayPayment {
     paymentId: string;
     orderId: string;
     checkoutUrl: string | null;
+    kind: 'checkout' | 'softpay';
+}
+
+export interface PendingSasPayOrder {
+    orderId: string;
+    kind: 'checkout' | 'softpay';
 }
 
 async function migrateLegacyAccessExpiry(): Promise<void> {
@@ -51,18 +58,32 @@ export async function getPendingSasPayPayment(): Promise<PendingSasPayPayment | 
         PENDING_PAYMENT_ID_KEY,
         PENDING_ORDER_ID_KEY,
         PENDING_CHECKOUT_URL_KEY,
+        PENDING_PAYMENT_KIND_KEY,
     ]);
     const paymentId = values[0][1];
     const orderId = values[1][1];
-    return paymentId && orderId ? { paymentId, orderId, checkoutUrl: values[2][1] || null } : null;
+    return paymentId && orderId
+        ? {
+            paymentId,
+            orderId,
+            checkoutUrl: values[2][1] || null,
+            kind: values[3][1] === 'checkout' ? 'checkout' : 'softpay',
+        }
+        : null;
 }
 
-export async function getPendingSasPayOrderId(): Promise<string | null> {
-    return AsyncStorage.getItem(PENDING_ORDER_ID_KEY);
+export async function getPendingSasPayOrder(): Promise<PendingSasPayOrder | null> {
+    const [orderId, kind] = await AsyncStorage.multiGet([PENDING_ORDER_ID_KEY, PENDING_PAYMENT_KIND_KEY]);
+    return orderId[1]
+        ? { orderId: orderId[1], kind: kind[1] === 'checkout' ? 'checkout' : 'softpay' }
+        : null;
 }
 
-export async function savePendingSasPayOrderId(orderId: string): Promise<void> {
-    await AsyncStorage.setItem(PENDING_ORDER_ID_KEY, orderId);
+export async function savePendingSasPayOrderId(orderId: string, kind: 'checkout' | 'softpay' = 'softpay'): Promise<void> {
+    await AsyncStorage.multiSet([
+        [PENDING_ORDER_ID_KEY, orderId],
+        [PENDING_PAYMENT_KIND_KEY, kind],
+    ]);
 }
 
 export async function savePendingSasPayPayment(payment: PendingSasPayPayment): Promise<void> {
@@ -70,6 +91,7 @@ export async function savePendingSasPayPayment(payment: PendingSasPayPayment): P
         [PENDING_PAYMENT_ID_KEY, payment.paymentId],
         [PENDING_ORDER_ID_KEY, payment.orderId],
         [PENDING_CHECKOUT_URL_KEY, payment.checkoutUrl ?? ''],
+        [PENDING_PAYMENT_KIND_KEY, payment.kind],
     ]);
 }
 
@@ -78,6 +100,7 @@ export async function clearPendingSasPayPayment(): Promise<void> {
         PENDING_PAYMENT_ID_KEY,
         PENDING_ORDER_ID_KEY,
         PENDING_CHECKOUT_URL_KEY,
+        PENDING_PAYMENT_KIND_KEY,
         LEGACY_PENDING_INVOICE_TOKEN_KEY,
     ]);
 }
