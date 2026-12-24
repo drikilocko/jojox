@@ -21,7 +21,6 @@ import {
     createSasPayHostedCheckout,
     getAvailablePaymentCountries,
     initiateSasPayPayment,
-    type PaymentCountry,
 } from '../lib/saspay';
 import {
     clearPendingSasPayPayment,
@@ -117,24 +116,6 @@ const COUNTRIES: CountryConfig[] = [
 const normalizeCountrySearch = (value: string): string =>
     value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-const flagFromIsoCode = (isoCode: string): string =>
-    String.fromCodePoint(...Array.from(isoCode.toUpperCase()).map((letter) => 127397 + letter.charCodeAt(0)));
-
-const toCountryConfig = (country: PaymentCountry): CountryConfig => {
-    const directCountry = COUNTRIES.find((item) => item.id === country.isoCode);
-    if (directCountry) return { ...directCountry, name: country.name };
-    return {
-        id: country.isoCode,
-        name: country.name,
-        flag: flagFromIsoCode(country.isoCode),
-        dialCode: '',
-        phonePlaceholder: '',
-        minDigits: 0,
-        maxDigits: 0,
-        operators: [],
-    };
-};
-
 export const QuickPaymentScreen: React.FC = () => {
     const { navigateTo } = useVip();
     const { language } = useLanguage();
@@ -174,6 +155,7 @@ export const QuickPaymentScreen: React.FC = () => {
     const paymentStartInProgress = useRef(false);
 
     const currentCountry = availableCountries.find((country) => country.id === selectedCountryId)
+        || availableCountries[0]
         || COUNTRIES[0];
     const selectedOperator = currentCountry.operators.find((operator) => operator.key === selectedOperatorKey);
     const normalizedCountrySearch = normalizeCountrySearch(countrySearch.trim());
@@ -214,11 +196,20 @@ export const QuickPaymentScreen: React.FC = () => {
                     setErrorMessage(result.error || 'Impossible de charger la liste des pays.');
                     return;
                 }
-                const countries = result.countries.map(toCountryConfig);
-                const mobileMoneyCountries = COUNTRIES.filter(
-                    (country) => !countries.some((available) => available.id === country.id)
-                );
-                setAvailableCountries([...countries, ...mobileMoneyCountries]);
+                const activeCountryCodes = new Set(result.countries.map((country) => country.isoCode));
+                const supportedCountries = COUNTRIES.filter((country) => activeCountryCodes.has(country.id));
+                if (supportedCountries.length === 0) {
+                    setAvailableCountries([]);
+                    setErrorMessage('Aucun pays avec un paiement Mobile Money intégré n’est disponible.');
+                    return;
+                }
+                if (!supportedCountries.some((country) => country.id === selectedCountryId)) {
+                    setSelectedCountryId(supportedCountries[0].id);
+                    setSelectedOperatorKey(supportedCountries[0].operators[0]?.key || '');
+                    setShowOtherMethods(false);
+                    setErrorMessage(null);
+                }
+                setAvailableCountries(supportedCountries);
             })
             .catch((countryError: unknown) => {
                 console.error('Unable to load payment countries.', countryError);
