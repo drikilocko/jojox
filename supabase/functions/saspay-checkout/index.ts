@@ -40,18 +40,20 @@ const isRec = (value: unknown): value is Rec =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 const unwrapData = (body: unknown): unknown => isRec(body) && isRec(body.data) ? body.data : body;
 const descriptionFor = (orderId: string) => `Pass Videos VIP 30 jours - Zone de Papy (${orderId})`;
+const hideProviderName = (message: string): string =>
+    message.replace(/\b(?:saspay\s+softpay|saspay|softpay)\b/gi, 'le service de paiement');
 
 const sasPayErrorMessage = (body: unknown, httpStatus: number): string => {
     if (isRec(body)) {
-        if (typeof body.message === 'string') return body.message;
+        if (typeof body.message === 'string') return hideProviderName(body.message);
         if (isRec(body.error)) {
             const err = body.error;
-            if (typeof err.message === 'string') return err.message;
+            if (typeof err.message === 'string') return hideProviderName(err.message);
             const first = Object.values(err).flat().find((value) => typeof value === 'string');
-            if (typeof first === 'string') return first;
+            if (typeof first === 'string') return hideProviderName(first);
         }
     }
-    return `SasPay a répondu avec une erreur (HTTP ${httpStatus}).`;
+    return `Le service de paiement a répondu avec une erreur (HTTP ${httpStatus}).`;
 };
 
 const callSasPay = async (
@@ -73,6 +75,46 @@ const callSasPay = async (
     let body: unknown = null;
     try { body = await response.json(); } catch { /* response was not JSON */ }
     return { ok: response.ok, status: response.status, body };
+};
+
+const handleListCountries = async (): Promise<Response> => {
+    let response;
+    try {
+        response = await callSasPay('/countries/', { method: 'GET' });
+    } catch (error) {
+        console.error('Unable to load payment countries.', error);
+        return jsonResp({ error: 'Impossible de charger la liste des pays.' }, 502);
+    }
+    if (!response.ok) return jsonResp({ error: sasPayErrorMessage(response.body, response.status) }, 502);
+
+    const data = isRec(response.body) && Array.isArray(response.body.data)
+        ? response.body.data
+        : response.body;
+    if (!Array.isArray(data)) {
+        console.error('Payment country catalog returned an invalid response.');
+        return jsonResp({ error: 'La liste des pays reçue est invalide.' }, 502);
+    }
+
+    const countries = data.flatMap((country) => {
+        if (
+            !isRec(country)
+            || country.is_active !== true
+            || typeof country.iso_code !== 'string'
+            || !/^[A-Z]{2}$/i.test(country.iso_code)
+            || typeof country.name !== 'string'
+            || typeof country.default_currency !== 'string'
+        ) return [];
+        return [{
+            isoCode: country.iso_code.toUpperCase(),
+            name: country.name,
+            currency: country.default_currency,
+        }];
+    });
+    if (countries.length === 0) {
+        console.error('Payment country catalog contains no active countries.');
+        return jsonResp({ error: 'Aucun pays de paiement actif n’a été trouvé.' }, 502);
+    }
+    return jsonResp({ countries }, 200);
 };
 
 const issueVipAccessCode = async (orderId: string) => {
@@ -191,22 +233,24 @@ const handleInitiate = async (payload: Rec): Promise<Response> => {
         });
     } catch (error) {
         console.error('SasPay Softpay initiation failed.', error);
-        return jsonResp({ error: 'Impossible de joindre SasPay.' }, 502);
+        return jsonResp({ error: 'Impossible de joindre le service de paiement.' }, 502);
     }
     const data = unwrapData(response.body);
     if (!response.ok || !isRec(data)) {
         return jsonResp({ error: sasPayErrorMessage(response.body, response.status) }, 502);
     }
     if (typeof data.id !== 'string' || !PAYMENT_ID_PATTERN.test(data.id)) {
-        return jsonResp({ error: 'SasPay n’a pas retourné de référence de paiement valide.' }, 502);
+        return jsonResp({ error: 'Le service de paiement n’a pas retourné de référence valide.' }, 502);
     }
 
     const instructions = Array.isArray(data.instructions)
-        ? data.instructions.filter((value): value is string => typeof value === 'string')
-        : typeof data.instructions === 'string' && data.instructions.trim() ? [data.instructions] : [];
+        ? data.instructions.filter((value): value is string => typeof value === 'string').map(hideProviderName)
+        : typeof data.instructions === 'string' && data.instructions.trim() ? [hideProviderName(data.instructions)] : [];
     return jsonResp({
         paymentId: data.id,
-        message: typeof data.message === 'string' ? data.message : 'Demande envoyée. Validez sur votre téléphone.',
+        message: typeof data.message === 'string'
+            ? hideProviderName(data.message)
+            : 'Demande envoyée. Validez sur votre téléphone.',
         amountXOF: SUBSCRIPTION_AMOUNT_XOF,
         checkoutUrl: typeof data.checkout_url === 'string' && data.checkout_url.startsWith('https://')
             ? data.checkout_url
@@ -219,7 +263,13 @@ const isSasPayCheckoutUrl = (value: unknown): value is string => {
     if (typeof value !== 'string') return false;
     try {
         const url = new URL(value);
-        return url.protocol === 'https:' && url.hostname === 'pay.saspay.me';
+        const providerDomain = url.hostname === 'pay.saspay.me'
+            || url.hostname === 'sandbox-checkout.saspay.me';
+        return url.protocol === 'https:'
+            && url.username === ''
+            && url.password === ''
+            && url.port === ''
+            && providerDomain;
     } catch {
         return false;
     }
@@ -246,7 +296,7 @@ const findExistingSession = async (
             );
         } catch (error) {
             console.error('SasPay hosted session lookup failed.', error);
-            return { session: null, complete: false, error: 'Impossible de vérifier les sessions SasPay existantes.' };
+            return { session: null, complete: false, error: 'Impossible de vérifier les sessions de paiement existantes.' };
         }
         if (!response.ok) {
             return { session: null, complete: false, error: sasPayErrorMessage(response.body, response.status) };
@@ -254,7 +304,7 @@ const findExistingSession = async (
 
         const data = unwrapData(response.body);
         if (!isRec(data) || !Array.isArray(data.results)) {
-            return { session: null, complete: false, error: 'SasPay a renvoyé une liste de sessions invalide.' };
+            return { session: null, complete: false, error: 'Le service de paiement a renvoyé une liste invalide.' };
         }
         for (const candidate of data.results) {
             if (!isRec(candidate) || !isRec(candidate.metadata)) continue;
@@ -267,15 +317,15 @@ const findExistingSession = async (
         }
         if (!data.next) return { session: null, complete: true, error: null };
     }
-    return { session: null, complete: false, error: 'La recherche de session SasPay a atteint sa limite.' };
+    return { session: null, complete: false, error: 'La recherche des sessions de paiement a atteint sa limite.' };
 };
 
 const hostedSessionResponse = (session: Rec, status: 'pending' | 'paid'): Response => {
     if (typeof session.id !== 'string' || !PAYMENT_ID_PATTERN.test(session.id)) {
-        return jsonResp({ error: 'SasPay n’a pas retourné une référence de session valide.' }, 502);
+        return jsonResp({ error: 'Le service de paiement n’a pas retourné une référence de session valide.' }, 502);
     }
     if (status === 'pending' && !isSasPayCheckoutUrl(session.checkout_url)) {
-        return jsonResp({ error: 'SasPay n’a pas retourné une adresse de paiement valide.' }, 502);
+        return jsonResp({ error: 'Le service de paiement a renvoyé un lien invalide. Réessayez.' }, 502);
     }
     return jsonResp({
         sessionId: session.id,
@@ -286,10 +336,14 @@ const hostedSessionResponse = (session: Rec, status: 'pending' | 'paid'): Respon
 
 const handleCreateHostedVipCheckout = async (payload: Rec): Promise<Response> => {
     const orderId = payload.orderId;
+    const country = typeof payload.country === 'string' ? payload.country.trim().toUpperCase() : null;
     const customerName = typeof payload.customerName === 'string' ? payload.customerName.trim() : '';
     const customerEmail = typeof payload.customerEmail === 'string' ? payload.customerEmail.trim() : '';
     if (typeof orderId !== 'string' || !ORDER_ID_PATTERN.test(orderId)) {
         return jsonResp({ error: 'Référence de commande invalide.' }, 400);
+    }
+    if (payload.country !== undefined && (!country || !/^[A-Z]{2}$/.test(country))) {
+        return jsonResp({ error: 'Choisissez un pays valide.' }, 400);
     }
     if (!customerName || customerName.length > 120) {
         return jsonResp({ error: 'Saisissez un nom valide.' }, 400);
@@ -302,12 +356,23 @@ const handleCreateHostedVipCheckout = async (payload: Rec): Promise<Response> =>
         const existing = await findExistingSession(orderId, status);
         if (existing.error) return jsonResp({ error: existing.error }, 502);
         if (!existing.complete) {
-            return jsonResp({ error: 'Impossible de vérifier qu’aucune session SasPay en double n’existe.' }, 503);
+            return jsonResp({ error: 'Impossible de vérifier qu’aucune session de paiement en double n’existe.' }, 503);
         }
         if (existing.session) {
             if (!sessionMatchesVipOrder(existing.session, orderId)) {
                 console.error('SasPay hosted session does not match the VIP order.', { orderId });
                 return jsonResp({ error: 'La session existante ne correspond pas à cet abonnement.' }, 409);
+            }
+            if (
+                status === 'PENDING'
+                && country !== null
+                && typeof existing.session.country === 'string'
+                && existing.session.country
+                && existing.session.country.toUpperCase() !== country
+            ) {
+                return jsonResp({
+                    error: 'Une session est déjà en cours pour un autre pays. Reprenez-la pour éviter un doublon.',
+                }, 409);
             }
             return hostedSessionResponse(existing.session, status === 'PAID' ? 'paid' : 'pending');
         }
@@ -320,22 +385,31 @@ const handleCreateHostedVipCheckout = async (payload: Rec): Promise<Response> =>
             body: JSON.stringify({
                 amount: SUBSCRIPTION_AMOUNT_XOF.toFixed(2),
                 currency: CURRENCY,
+                ...(country ? { country } : {}),
                 description: descriptionFor(orderId),
                 customer_email: customerEmail,
                 customer_name: customerName,
-                metadata: { order_id: orderId, purchase_type: 'vip_subscription' },
+                metadata: {
+                    order_id: orderId,
+                    purchase_type: 'vip_subscription',
+                    ...(country ? { country_code: country } : {}),
+                },
             }),
         });
     } catch (error) {
         console.error('SasPay hosted checkout creation failed.', error);
-        return jsonResp({ error: 'Impossible de joindre SasPay.' }, 502);
+        return jsonResp({ error: 'Impossible de joindre le service de paiement.' }, 502);
     }
     if (!response.ok) return jsonResp({ error: sasPayErrorMessage(response.body, response.status) }, 502);
 
     const session = unwrapData(response.body);
-    if (!isRec(session) || !sessionMatchesVipOrder(session, orderId)) {
+    if (
+        !isRec(session)
+        || !sessionMatchesVipOrder(session, orderId)
+        || (country !== null && session.country !== country)
+    ) {
         console.error('SasPay returned an invalid VIP checkout session.', { orderId });
-        return jsonResp({ error: 'SasPay a renvoyé une session de paiement invalide.' }, 502);
+        return jsonResp({ error: 'La session créée ne correspond pas au pays sélectionné.' }, 502);
     }
     return hostedSessionResponse(session, 'pending');
 };
@@ -414,6 +488,7 @@ Deno.serve(async (req) => {
     if (!isRec(payload)) return jsonResp({ error: 'JSON invalide.' }, 400);
     if (!Deno.env.get('SASPAY_SECRET_KEY')) return jsonResp({ error: 'Service de paiement non configuré.' }, 500);
 
+    if (payload.action === 'list-countries') return await handleListCountries();
     if (payload.action === 'check-status') return await handleCheckStatus(payload);
     if (payload.action === 'create-hosted-vip-checkout') return await handleCreateHostedVipCheckout(payload);
     if (payload.action === 'check-checkout-session') return await handleCheckHostedVipCheckout(payload);
