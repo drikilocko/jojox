@@ -13,6 +13,13 @@ export interface SasPayInitiateResult {
     error?: string;
 }
 
+export interface SasPayHostedCheckoutResult {
+    success: boolean;
+    sessionId?: string;
+    checkoutUrl?: string | null;
+    error?: string;
+}
+
 export interface SasPayStatusResult {
     success: boolean;
     status?: 'completed' | 'pending' | 'failed' | 'cancelled';
@@ -83,12 +90,36 @@ export async function initiateSasPayPayment(params: {
     };
 }
 
+/** Creates a hosted SasPay session for payment methods outside the phone-push form. */
+export async function createSasPayHostedCheckout(params: {
+    orderId: string;
+    customerName: string;
+    customerEmail: string;
+}): Promise<SasPayHostedCheckoutResult> {
+    const { data, error } = await callEdgeFunction({ action: 'create-hosted-vip-checkout', ...params });
+    if (error) return { success: false, error };
+    if (
+        typeof data?.sessionId !== 'string'
+        || (data.checkoutUrl !== null && typeof data.checkoutUrl !== 'string')
+    ) {
+        return { success: false, error: 'Le service de paiement a renvoyé une réponse invalide.' };
+    }
+
+    return {
+        success: true,
+        sessionId: data.sessionId,
+        checkoutUrl: typeof data.checkoutUrl === 'string' ? data.checkoutUrl : null,
+    };
+}
+
 /** Vérifie le paiement auprès de SasPay ; renvoie le code d'accès VIP une fois payé. */
 export async function checkSasPayPaymentStatus(
     paymentId: string,
-    orderId: string
+    orderId: string,
+    kind: 'checkout' | 'softpay' = 'softpay'
 ): Promise<SasPayStatusResult> {
-    const { data, error } = await callEdgeFunction({ action: 'check-status', paymentId, orderId });
+    const action = kind === 'checkout' ? 'check-checkout-session' : 'check-status';
+    const { data, error } = await callEdgeFunction({ action, paymentId, orderId });
     if (error) return { success: false, error };
 
     const status = data?.status;
