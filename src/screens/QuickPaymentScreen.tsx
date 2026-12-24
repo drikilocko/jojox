@@ -16,11 +16,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import { LocalizedText as Text, useLanguage, translateText } from '../context/LanguageContext';
 import { useShop } from '../context/ShopContext';
-import { initiateSasPayPayment, checkSasPayPaymentStatus } from '../lib/saspay';
+import { checkSasPayPaymentStatus, initiateSasPayPayment } from '../lib/saspay';
 import {
     clearPendingSasPayPayment,
     getPendingSasPayPayment,
+    getPendingSasPayOrderId,
     redeemAccessCode,
+    savePendingSasPayOrderId,
     savePendingSasPayPayment,
 } from '../lib/access';
 import { copyAccessCode, downloadAccessCode } from '../lib/accessCodeFiles';
@@ -35,104 +37,72 @@ interface CountryConfig {
     minDigits: number;
     maxDigits: number;
     operators: {
-        // Code réseau SasPay (https://docs.saspay.me/api-reference/reference/formats)
         key: string;
         name: string;
         short: string;
         color: string;
         textColor?: string;
-        // Orange Money CI/BF : code de paiement à générer par USSD avant le paiement
         otpHint?: string;
     }[];
 }
 
 const COUNTRIES: CountryConfig[] = [
     {
-        id: 'TG',
-        name: 'Togo',
-        flag: '🇹🇬',
-        dialCode: '+228',
-        phonePlaceholder: '90 12 34 56',
-        minDigits: 8,
-        maxDigits: 8,
+        id: 'TG', name: 'Togo', flag: '🇹🇬', dialCode: '+228', phonePlaceholder: '90 12 34 56',
+        minDigits: 8, maxDigits: 8,
         operators: [
             { key: 'togocel', name: 'T-Money', short: 'TM', color: '#eab308', textColor: '#000' },
             { key: 'moov_tg', name: 'Moov Flooz', short: 'FL', color: '#3b82f6', textColor: '#fff' },
         ],
     },
     {
-        id: 'SN',
-        name: 'Sénégal',
-        flag: '🇸🇳',
-        dialCode: '+221',
-        phonePlaceholder: '77 123 45 67',
-        minDigits: 9,
-        maxDigits: 9,
+        id: 'SN', name: 'Sénégal', flag: '🇸🇳', dialCode: '+221', phonePlaceholder: '77 123 45 67',
+        minDigits: 9, maxDigits: 9,
         operators: [
-            { key: 'orange_sn', name: 'Orange Money', short: 'OM', color: '#f97316', textColor: '#fff' },
-            { key: 'wave_sn', name: 'Wave Sénégal', short: 'WV', color: '#06b6d4', textColor: '#fff' },
-            { key: 'freemoney_sn', name: 'Free Money', short: 'FR', color: '#ef4444', textColor: '#fff' },
+            { key: 'orange_sn', name: 'Orange Money', short: 'OM', color: '#f97316' },
+            { key: 'wave_sn', name: 'Wave Sénégal', short: 'WV', color: '#06b6d4' },
+            { key: 'freemoney_sn', name: 'Free Money', short: 'FR', color: '#ef4444' },
         ],
     },
     {
-        id: 'CI',
-        name: "Côte d'Ivoire",
-        flag: '🇨🇮',
-        dialCode: '+225',
-        phonePlaceholder: '07 12 34 56 78',
-        minDigits: 10,
-        maxDigits: 10,
+        id: 'CI', name: "Côte d'Ivoire", flag: '🇨🇮', dialCode: '+225', phonePlaceholder: '07 12 34 56 78',
+        minDigits: 10, maxDigits: 10,
         operators: [
             {
-                key: 'orange_ci', name: 'Orange Money', short: 'OM', color: '#f97316', textColor: '#fff',
+                key: 'orange_ci', name: 'Orange Money', short: 'OM', color: '#f97316',
                 otpHint: 'Composez #144*82# sur votre téléphone pour obtenir votre code de paiement, puis saisissez-le ici.',
             },
             { key: 'mtn_ci', name: 'MTN MoMo', short: 'MTN', color: '#eab308', textColor: '#000' },
-            { key: 'moov_ci', name: 'Moov Money', short: 'MV', color: '#3b82f6', textColor: '#fff' },
-            { key: 'wave_ci', name: 'Wave', short: 'WV', color: '#06b6d4', textColor: '#fff' },
+            { key: 'moov_ci', name: 'Moov Money', short: 'MV', color: '#3b82f6' },
+            { key: 'wave_ci', name: 'Wave', short: 'WV', color: '#06b6d4' },
         ],
     },
     {
-        id: 'BF',
-        name: 'Burkina Faso',
-        flag: '🇧🇫',
-        dialCode: '+226',
-        phonePlaceholder: '70 12 34 56',
-        minDigits: 8,
-        maxDigits: 8,
+        id: 'BF', name: 'Burkina Faso', flag: '🇧🇫', dialCode: '+226', phonePlaceholder: '70 12 34 56',
+        minDigits: 8, maxDigits: 8,
         operators: [
             {
-                key: 'orange_bf', name: 'Orange Money', short: 'OM', color: '#f97316', textColor: '#fff',
+                key: 'orange_bf', name: 'Orange Money', short: 'OM', color: '#f97316',
                 otpHint: 'Générez un code de paiement depuis le menu Orange Money (USSD) de votre téléphone, puis saisissez-le ici.',
             },
-            { key: 'moov_bf', name: 'Moov Money', short: 'MV', color: '#3b82f6', textColor: '#fff' },
+            { key: 'moov_bf', name: 'Moov Money', short: 'MV', color: '#3b82f6' },
         ],
     },
     {
-        id: 'ML',
-        name: 'Mali',
-        flag: '🇲🇱',
-        dialCode: '+223',
-        phonePlaceholder: '70 12 34 56',
-        minDigits: 8,
-        maxDigits: 8,
+        id: 'ML', name: 'Mali', flag: '🇲🇱', dialCode: '+223', phonePlaceholder: '70 12 34 56',
+        minDigits: 8, maxDigits: 8,
         operators: [
-            { key: 'orange_ml', name: 'Orange Money', short: 'OM', color: '#f97316', textColor: '#fff' },
-            { key: 'moov_ml', name: 'Moov Money', short: 'MV', color: '#3b82f6', textColor: '#fff' },
+            { key: 'orange_ml', name: 'Orange Money', short: 'OM', color: '#f97316' },
+            { key: 'moov_ml', name: 'Moov Money', short: 'MV', color: '#3b82f6' },
         ],
     },
     {
-        id: 'BJ',
-        name: 'Bénin',
-        flag: '🇧🇯',
-        dialCode: '+229',
-        phonePlaceholder: '01 97 12 34 56',
-        minDigits: 8,
-        maxDigits: 10,
+        id: 'BJ', name: 'Bénin', flag: '🇧🇯', dialCode: '+229', phonePlaceholder: '01 97 12 34 56',
+        minDigits: 8, maxDigits: 10,
         operators: [
             { key: 'mtn_bj', name: 'MTN MoMo', short: 'MTN', color: '#eab308', textColor: '#000' },
-            { key: 'moov_bj', name: 'Moov Money', short: 'MV', color: '#3b82f6', textColor: '#fff' },
-            { key: 'celtiis_bj', name: 'Celtiis Cash', short: 'CE', color: '#22c55e', textColor: '#fff' },
+            { key: 'moov_bj', name: 'Moov Money', short: 'MV', color: '#3b82f6' },
+            { key: 'celtiis_bj', name: 'Celtiis Cash', short: 'CE', color: '#22c55e' },
         ],
     },
 ];
@@ -141,16 +111,13 @@ export const QuickPaymentScreen: React.FC = () => {
     const { navigateTo } = useShop();
     const { language } = useLanguage();
 
-    // Formule mensuelle fixe : 50 $ par mois (= 30 500 FCFA)
+    // Abonnement mensuel fixe : 30 500 XOF, affichés aussi en USD à titre indicatif.
     const PRICE_USD = language === 'en' ? '$50' : '50 $';
     const numberLocale = language === 'en' ? 'en-US' : 'fr-FR';
     const priceFCFA = 30500;
 
-    // Pays et Opérateur
-    const [selectedCountryId, setSelectedCountryId] = useState<string>('TG');
-    const [selectedOperatorKey, setSelectedOperatorKey] = useState<string>('togocel');
-
-    // Champs de formulaire
+    const [selectedCountryId, setSelectedCountryId] = useState('TG');
+    const [selectedOperatorKey, setSelectedOperatorKey] = useState('togocel');
     const [phone, setPhone] = useState('');
     const [otp, setOtp] = useState('');
 
@@ -169,7 +136,8 @@ export const QuickPaymentScreen: React.FC = () => {
     const [codeFeedback, setCodeFeedback] = useState<string | null>(null);
     const verificationInProgress = useRef(false);
 
-    const currentCountry = COUNTRIES.find((c) => c.id === selectedCountryId) || COUNTRIES[0];
+    const currentCountry = COUNTRIES.find((country) => country.id === selectedCountryId) || COUNTRIES[0];
+    const selectedOperator = currentCountry.operators.find((operator) => operator.key === selectedOperatorKey);
 
     useEffect(() => {
         let mounted = true;
@@ -191,12 +159,9 @@ export const QuickPaymentScreen: React.FC = () => {
         };
     }, []);
 
-    // Quand on change de pays, sélectionner le premier opérateur du pays
     const handleSelectCountry = (country: CountryConfig) => {
         setSelectedCountryId(country.id);
-        if (country.operators.length > 0) {
-            setSelectedOperatorKey(country.operators[0].key);
-        }
+        if (country.operators.length > 0) setSelectedOperatorKey(country.operators[0].key);
         setPhone('');
         setOtp('');
         setErrorMessage(null);
@@ -300,9 +265,8 @@ export const QuickPaymentScreen: React.FC = () => {
             return;
         }
 
-        const operator = currentCountry.operators.find((op) => op.key === selectedOperatorKey);
         const cleanOtp = otp.replace(/\D/g, '');
-        if (operator?.otpHint && cleanOtp.length < 4) {
+        if (selectedOperator?.otpHint && cleanOtp.length < 4) {
             setErrorMessage('Saisissez le code de paiement Orange Money obtenu par USSD.');
             return;
         }
@@ -310,12 +274,14 @@ export const QuickPaymentScreen: React.FC = () => {
         setLoading(true);
 
         try {
-            const orderId = `PASS-${Date.now()}`;
+            const orderId = currentOrderId || await getPendingSasPayOrderId() || `PASS-${Date.now()}`;
+            await savePendingSasPayOrderId(orderId);
+            setCurrentOrderId(orderId);
             const result = await initiateSasPayPayment({
                 orderId,
                 network: selectedOperatorKey,
                 paymentPhone: cleanDigits,
-                ...(operator?.otpHint ? { otp: cleanOtp } : {}),
+                ...(selectedOperator?.otpHint ? { otp: cleanOtp } : {}),
             });
 
             if (!result.success || !result.paymentId) {
@@ -324,7 +290,11 @@ export const QuickPaymentScreen: React.FC = () => {
             }
 
             const url = result.checkoutUrl ?? null;
-            await savePendingSasPayPayment({ paymentId: result.paymentId, orderId, checkoutUrl: url });
+            await savePendingSasPayPayment({
+                paymentId: result.paymentId,
+                orderId,
+                checkoutUrl: url,
+            });
             setCurrentPaymentId(result.paymentId);
             setCurrentOrderId(orderId);
             setCheckoutUrl(url);
@@ -332,7 +302,6 @@ export const QuickPaymentScreen: React.FC = () => {
             setOtp('');
             setWaitingForPayment(true);
 
-            // Certains réseaux (Wave, Orange Money...) se paient sur une page SasPay et non par push.
             if (url) await openCheckoutUrl(url);
         } catch (paymentError: unknown) {
             setErrorMessage(paymentError instanceof Error
@@ -364,8 +333,6 @@ export const QuickPaymentScreen: React.FC = () => {
             setCodeFeedback('Impossible de télécharger le code.');
         }
     };
-
-    const selectedOperator = currentCountry.operators.find((op) => op.key === selectedOperatorKey);
 
     return (
         <ImageBackground
@@ -439,18 +406,18 @@ export const QuickPaymentScreen: React.FC = () => {
                         showsHorizontalScrollIndicator={false}
                         contentContainerStyle={styles.countriesScroll}
                     >
-                        {COUNTRIES.map((c) => {
-                            const isSelected = c.id === selectedCountryId;
+                        {COUNTRIES.map((country) => {
+                            const isSelected = country.id === selectedCountryId;
                             return (
                                 <TouchableOpacity
-                                    key={c.id}
+                                    key={country.id}
                                     style={[styles.countryChip, isSelected && styles.countryChipActive]}
-                                    onPress={() => handleSelectCountry(c)}
+                                    onPress={() => handleSelectCountry(country)}
                                     activeOpacity={0.8}
                                 >
-                                    <Text style={styles.countryFlag}>{c.flag}</Text>
+                                    <Text style={styles.countryFlag}>{country.flag}</Text>
                                     <Text style={[styles.countryName, isSelected && styles.countryNameActive]}>
-                                        {c.name}
+                                        {country.name}
                                     </Text>
                                 </TouchableOpacity>
                             );
@@ -461,22 +428,22 @@ export const QuickPaymentScreen: React.FC = () => {
                         {translateText('2. Choisissez votre opérateur Mobile Money', language)} ({translateText(currentCountry.name, language)})
                     </Text>
                     <View style={styles.operatorsGrid}>
-                        {currentCountry.operators.map((op) => {
-                            const isSelected = op.key === selectedOperatorKey;
+                        {currentCountry.operators.map((operator) => {
+                            const isSelected = operator.key === selectedOperatorKey;
                             return (
                                 <TouchableOpacity
-                                    key={op.key}
+                                    key={operator.key}
                                     style={[styles.operatorCard, isSelected && styles.operatorCardActive]}
-                                    onPress={() => setSelectedOperatorKey(op.key)}
+                                    onPress={() => setSelectedOperatorKey(operator.key)}
                                     activeOpacity={0.8}
                                 >
-                                    <View style={[styles.operatorBadge, { backgroundColor: op.color }]}>
-                                        <Text style={[styles.operatorBadgeText, { color: op.textColor || '#fff' }]}>
-                                            {op.short}
+                                    <View style={[styles.operatorBadge, { backgroundColor: operator.color }]}>
+                                        <Text style={[styles.operatorBadgeText, { color: operator.textColor || '#fff' }]}>
+                                            {operator.short}
                                         </Text>
                                     </View>
                                     <Text style={[styles.operatorName, isSelected && styles.operatorNameActive]}>
-                                        {op.name}
+                                        {operator.name}
                                     </Text>
                                     {isSelected && (
                                         <View style={styles.operatorCheckCircle}>
@@ -550,12 +517,14 @@ export const QuickPaymentScreen: React.FC = () => {
                         {loading ? (
                             <View style={styles.loadingRow}>
                                 <ActivityIndicator size="small" color="#ffffff" />
-                                <Text style={styles.payButtonText}>Validation en cours...</Text>
+                                <Text style={styles.payButtonText}>Envoi de la demande...</Text>
                             </View>
                         ) : (
                             <>
                                 <Text style={styles.payButtonText}>
-                                    {language === 'en' ? `Pay $50 (≈ ${priceFCFA.toLocaleString(numberLocale)} CFA francs)` : `Payer 50 $ (≈ ${priceFCFA.toLocaleString(numberLocale)} FCFA)`}
+                                    {language === 'en'
+                                        ? `Pay $50 (≈ ${priceFCFA.toLocaleString(numberLocale)} CFA francs)`
+                                        : `Payer 50 $ (≈ ${priceFCFA.toLocaleString(numberLocale)} FCFA)`}
                                 </Text>
                                 <Feather name="check-circle" size={20} color="#ffffff" />
                             </>
@@ -578,8 +547,12 @@ export const QuickPaymentScreen: React.FC = () => {
 
                         <Text style={styles.modalTitle}>Validation sur votre Mobile</Text>
                         <Text style={styles.modalSub}>
-                            {language === 'en' ? 'A payment request for ' : 'Une demande de '}
-                            <Text style={{ fontWeight: '800', color: '#ffffff' }}>{priceFCFA.toLocaleString(numberLocale)} {language === 'en' ? 'CFA francs' : 'FCFA'}</Text>
+                            {language === 'en'
+                                ? 'A payment request for '
+                                : 'Une demande de '}
+                            <Text style={{ fontWeight: '800', color: '#ffffff' }}>
+                                {priceFCFA.toLocaleString(numberLocale)} {language === 'en' ? 'CFA francs' : 'FCFA'}
+                            </Text>
                             {language === 'en'
                                 ? ' is pending. Approve it on the phone used for payment.'
                                 : ' est en attente. Validez-la sur le téléphone utilisé pour le paiement.'}
@@ -611,7 +584,6 @@ export const QuickPaymentScreen: React.FC = () => {
                         {paymentInstructions.map((instruction) => (
                             <Text key={instruction} style={[styles.modalSub, { marginTop: 6 }]}>{instruction}</Text>
                         ))}
-
                         <View style={styles.waitingStatusBox}>
                             <ActivityIndicator size="small" color="#eab308" />
                             <Text style={styles.waitingStatusText}>
@@ -634,7 +606,9 @@ export const QuickPaymentScreen: React.FC = () => {
                                 style={styles.directAccessGradient}
                             >
                                 <Feather name="refresh-cw" size={16} color="#ffffff" />
-                                <Text style={styles.directAccessText}>J'ai validé mon code PIN, vérifier</Text>
+                                <Text style={styles.directAccessText}>
+                                    {language === 'en' ? 'I approved the payment, check' : 'J’ai validé mon code PIN, vérifier'}
+                                </Text>
                             </LinearGradient>
                         </TouchableOpacity>
 
@@ -643,7 +617,7 @@ export const QuickPaymentScreen: React.FC = () => {
                             onPress={() => setWaitingForPayment(false)}
                         >
                             <Text style={{ color: '#94a3b8', fontSize: 13, textDecorationLine: 'underline' }}>
-                                Annuler ou changer de numéro
+                                {language === 'en' ? 'Cancel or change phone number' : 'Annuler ou changer de numéro'}
                             </Text>
                         </TouchableOpacity>
                     </View>

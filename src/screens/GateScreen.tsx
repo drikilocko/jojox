@@ -279,12 +279,14 @@ export const GateScreen: React.FC = () => {
                                 {/* Badges de paiement sécurisé */}
                                 <View style={styles.badgesRow}>
                                     <View style={styles.badgeItem}>
-                                        <View style={[styles.badgeDot, { backgroundColor: '#eab308' }]} />
-                                        <Text style={styles.badgeLabel}>TMoney</Text>
+                                        <Feather name="lock" size={12} color="#10b981" />
+                                        <Text style={styles.badgeLabel}>SasPay</Text>
                                     </View>
                                     <View style={styles.badgeItem}>
                                         <View style={[styles.badgeDot, { backgroundColor: '#3b82f6' }]} />
-                                        <Text style={styles.badgeLabel}>Flooz</Text>
+                                        <Text style={styles.badgeLabel}>
+                                            {language === 'en' ? 'Available methods' : 'Moyens disponibles'}
+                                        </Text>
                                     </View>
                                     <View style={styles.badgeItem}>
                                         <Feather name="zap" size={12} color="#a78bfa" />
