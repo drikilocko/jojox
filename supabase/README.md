@@ -14,27 +14,25 @@ The local app configuration is in `.env.local`; `.env.example` shows the require
 
 Email/password authentication is ready. To use Google sign-in, enable the Google provider in Supabase Authentication and configure its OAuth credentials. Add `https://www.dreamyyspace.com/` to **Authentication → URL Configuration → Redirect URLs** in Supabase. Local web development uses the current `localhost` origin, which must also be allowed.
 
-## SasPay mobile-money checkout
+## SasPay Softpay for the VIP pass
 
-The app calls the `saspay-checkout` Edge Function; SasPay is never called from the app. The function starts a Mobile Money payment for the 30,500 XOF VIP pass with SasPay Softpay (`POST /payments/softpay/`) and checks it with `GET /payments/{id}/verify/`. The customer usually confirms the payment on their phone. Some networks, such as Wave, instead return a `checkout_url` that the app opens. Orange Money Côte d'Ivoire and Burkina Faso need a payment code that the customer generates by USSD first; the app asks for it. API documentation: https://docs.saspay.me
+The existing VIP payment screen remains in the app: customers select a country and Mobile Money operator and enter their phone number. The `saspay-checkout` Edge Function sends that choice to SasPay's Softpay API and verifies the payment server-side before issuing an access code. The secret key is never sent to the app. The screen currently offers the 16 SasPay Mobile Money networks configured in the app; the hosted checkout would be needed for other payment types not represented by this form.
 
 1. In the SasPay dashboard (https://app.saspay.me → Développeur), create a secret API key with the `PAYIN` (or `BOTH`) scope.
 2. In the Supabase Dashboard, open **Edge Functions → Secrets** and set `SASPAY_SECRET_KEY` to that key (`sk_live_...`). Never use an `EXPO_PUBLIC_` prefix for it and never put it in the app.
 3. Optional secrets:
-   - `SASPAY_API_BASE_URL`: defaults to `https://api.saspay.me/api/v1`. For tests, set `https://sandbox-api.saspay.me/api/v1` with a sandbox `sk_test_...` key. An `sk_test_` key used against the live URL is live. In the sandbox, the last digit of the phone number sets the outcome: 0 success, 1 failure, 2 insufficient balance, 9 stays pending.
-   - `SASPAY_CUSTOMER_EMAIL`: email sent to SasPay as the customer email (SasPay requires one). Defaults to `vip@zonedepapy.com`.
-   - Production values are listed in `saspay.env.example`; add them under **Supabase → Edge Functions → Secrets**. Keep `SASPAY_SECRET_KEY` out of the app's `.env.local`.
-4. Deploy from the project root:
+   - `SASPAY_API_BASE_URL`: defaults to `https://api.saspay.me/api/v1`. For tests, use `https://sandbox-api.saspay.me/api/v1` with a sandbox `sk_test_...` key. Never use a test key against the live URL.
+   - `SASPAY_CUSTOMER_EMAIL`: receipt email supplied to SasPay; defaults to `vip@zonedepapy.com`.
+4. Production values are listed in `saspay.env.example`; add them under **Supabase → Edge Functions → Secrets**. Keep `SASPAY_SECRET_KEY` out of the app's `.env.local`.
+5. Deploy from the project root:
 
    ```sh
    supabase functions deploy saspay-checkout --no-verify-jwt
    ```
 
-5. Delete the old function and its secrets: `supabase functions delete paydunya-checkout`, then remove `PAYDUNYA_MASTER_KEY`, `PAYDUNYA_TOKEN` and `PAYDUNYA_PRIVATE_KEY` from the secrets.
-
 VIP access can be activated with an access code or by paying for a subscription. Codes are stored as hashes in `access-codes.sql`; run that file in the Supabase SQL Editor after `schema.sql`. It is safe to run again when adding codes. Seeded codes grant 30 days from first activation and are locked to the first app installation that redeems them. The VIP session locks again after 10 minutes without interaction; active video playback counts as activity. During the code's 30-day validity, the member can re-enter it on the same installation to unlock again. Keep using the same site origin and don't clear that browser's site data, because a different installation cannot redeem a device-locked code.
 
-After SasPay reports a payment as `SUCCESS`, the function checks that its amount is 30,500 XOF and that its description carries the app's order reference, so one payment can only produce one code. It then calls `issue_vip_access_code` with the server-side `SUPABASE_SERVICE_ROLE_KEY` that Supabase supplies to Edge Functions, and the app activates the new code on the current installation. The app displays the code with copy and download/share actions. Never expose the service-role key in the app.
+The VIP pass costs 30,500 XOF (displayed as approximately 50 USD). After SasPay reports a successful payment, the function validates its amount, currency, description, and order reference before calling `issue_vip_access_code` with Supabase's server-side `SUPABASE_SERVICE_ROLE_KEY`. The app redeems the returned code on the current installation and offers copy/download actions. Never expose the service-role key in the app.
 
 ## VIP video library and admin
 

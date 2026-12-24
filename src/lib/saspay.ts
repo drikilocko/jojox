@@ -57,7 +57,7 @@ async function callEdgeFunction(
     }
 }
 
-/** Lance le paiement du Pass VIP (30 500 FCFA) sur le téléphone du client. */
+/** Starts a direct SasPay mobile-money payment for the VIP pass. */
 export async function initiateSasPayPayment(params: {
     orderId: string;
     network: string;
@@ -84,7 +84,10 @@ export async function initiateSasPayPayment(params: {
 }
 
 /** Vérifie le paiement auprès de SasPay ; renvoie le code d'accès VIP une fois payé. */
-export async function checkSasPayPaymentStatus(paymentId: string, orderId: string): Promise<SasPayStatusResult> {
+export async function checkSasPayPaymentStatus(
+    paymentId: string,
+    orderId: string
+): Promise<SasPayStatusResult> {
     const { data, error } = await callEdgeFunction({ action: 'check-status', paymentId, orderId });
     if (error) return { success: false, error };
 
