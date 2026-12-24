@@ -1,8 +1,7 @@
 # Supabase setup
 
 1. Open the project's SQL Editor and run `schema.sql`.
-2. Run `seed.sql` to replace non-electronics catalog entries and load the eight electronics sample products. Back up the `products` table first if it contains custom products, since rows outside the listed electronics categories are removed.
-3. Create a customer account in the app. To grant it admin access, run this query with that account's email:
+2. The admin account is created in **Authentication → Users** (see *VIP video library and admin* below). To grant admin access to another existing account, run this query with that account's email:
 
    ```sql
    update public.profiles
