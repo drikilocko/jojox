@@ -10,7 +10,7 @@ import {
     View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { useShop } from '../context/ShopContext';
+import { useVip } from '../context/VipContext';
 import { LibraryVideo, loadVideoLibrary } from '../lib/videoLibrary';
 
 interface VideoLibraryScreenProps {
@@ -18,7 +18,7 @@ interface VideoLibraryScreenProps {
 }
 
 export const VideoLibraryScreen: React.FC<VideoLibraryScreenProps> = ({ previewOnly = false }) => {
-    const { navigateTo, lockSite } = useShop();
+    const { navigateTo, lockSite } = useVip();
     const [videos, setVideos] = useState<LibraryVideo[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);

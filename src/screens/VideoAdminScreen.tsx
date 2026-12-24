@@ -10,7 +10,7 @@ import {
     View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { useShop } from '../context/ShopContext';
+import { useVip } from '../context/VipContext';
 import { supabase, supabasePublishableKey, supabaseUrl } from '../lib/supabase';
 
 type VideoVisibility = 'public' | 'members';
@@ -203,7 +203,7 @@ async function uploadVideoWithProgress(
 }
 
 export const VideoAdminScreen: React.FC = () => {
-    const { navigateTo } = useShop();
+    const { navigateTo } = useVip();
     const [email, setEmail] = useState(ADMIN_EMAIL);
     const [password, setPassword] = useState('');
     const [isAdmin, setIsAdmin] = useState(false);

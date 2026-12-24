@@ -15,7 +15,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import { LocalizedText as Text, useLanguage, translateText } from '../context/LanguageContext';
-import { useShop } from '../context/ShopContext';
+import { useVip } from '../context/VipContext';
 import { checkSasPayPaymentStatus, createSasPayHostedCheckout, initiateSasPayPayment } from '../lib/saspay';
 import {
     clearPendingSasPayPayment,
@@ -107,8 +107,11 @@ const COUNTRIES: CountryConfig[] = [
     },
 ];
 
+const normalizeCountrySearch = (value: string): string =>
+    value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 export const QuickPaymentScreen: React.FC = () => {
-    const { navigateTo, user } = useShop();
+    const { navigateTo } = useVip();
     const { language } = useLanguage();
 
     // Abonnement mensuel fixe : 30 500 XOF, affichés aussi en USD à titre indicatif.
@@ -120,9 +123,11 @@ export const QuickPaymentScreen: React.FC = () => {
     const [selectedOperatorKey, setSelectedOperatorKey] = useState('togocel');
     const [phone, setPhone] = useState('');
     const [otp, setOtp] = useState('');
-    const [customerName, setCustomerName] = useState(user?.name || '');
-    const [customerEmail, setCustomerEmail] = useState(user?.email || '');
+    const [customerName, setCustomerName] = useState('');
+    const [customerEmail, setCustomerEmail] = useState('');
     const [showOtherMethods, setShowOtherMethods] = useState(false);
+    const [countryPickerVisible, setCountryPickerVisible] = useState(false);
+    const [countrySearch, setCountrySearch] = useState('');
 
     const [loading, setLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -143,11 +148,13 @@ export const QuickPaymentScreen: React.FC = () => {
 
     const currentCountry = COUNTRIES.find((country) => country.id === selectedCountryId) || COUNTRIES[0];
     const selectedOperator = currentCountry.operators.find((operator) => operator.key === selectedOperatorKey);
-
-    useEffect(() => {
-        if (user?.name) setCustomerName((current) => current || user.name);
-        if (user?.email) setCustomerEmail((current) => current || user.email);
-    }, [user?.name, user?.email]);
+    const normalizedCountrySearch = normalizeCountrySearch(countrySearch.trim());
+    const filteredCountries = COUNTRIES.filter((country) => [
+        country.name,
+        translateText(country.name, language),
+        country.id,
+        country.dialCode,
+    ].some((value) => normalizeCountrySearch(value).includes(normalizedCountrySearch)));
 
     useEffect(() => {
         let mounted = true;
@@ -215,7 +222,7 @@ export const QuickPaymentScreen: React.FC = () => {
         try {
             const res = await checkSasPayPaymentStatus(paymentId, orderId, currentPaymentKind);
             if (!res.success) {
-                setErrorMessage(res.error || 'Impossible de vérifier le paiement auprès de SasPay.');
+                setErrorMessage(res.error || 'Impossible de vérifier le paiement auprès du service de paiement.');
                 return;
             }
 
@@ -233,7 +240,7 @@ export const QuickPaymentScreen: React.FC = () => {
         } catch (verificationError: unknown) {
             setErrorMessage(verificationError instanceof Error
                 ? verificationError.message
-                : 'Impossible de vérifier le paiement auprès de SasPay.');
+                : 'Impossible de vérifier le paiement auprès du service de paiement.');
         } finally {
             verificationInProgress.current = false;
             setVerifying(false);
@@ -305,7 +312,7 @@ export const QuickPaymentScreen: React.FC = () => {
             });
 
             if (!result.success || !result.paymentId) {
-                setErrorMessage(result.error || 'Erreur lors de l’envoi de la demande de paiement SasPay.');
+                setErrorMessage(result.error || 'Erreur lors de l’envoi de la demande de paiement.');
                 return;
             }
 
@@ -372,7 +379,7 @@ export const QuickPaymentScreen: React.FC = () => {
                 customerEmail: normalizedEmail,
             });
             if (!result.success || !result.sessionId) {
-                setErrorMessage(result.error || 'Impossible de créer la session SasPay.');
+                setErrorMessage(result.error || 'Impossible de créer la session de paiement.');
                 return;
             }
 
@@ -393,7 +400,7 @@ export const QuickPaymentScreen: React.FC = () => {
         } catch (paymentError: unknown) {
             setErrorMessage(paymentError instanceof Error
                 ? paymentError.message
-                : 'Impossible de créer la session de paiement SasPay.');
+                : 'Impossible de créer la session de paiement.');
         } finally {
             paymentStartInProgress.current = false;
             setLoading(false);
@@ -489,28 +496,20 @@ export const QuickPaymentScreen: React.FC = () => {
 
                 <View>
                     <Text style={styles.sectionTitle}>1. Choisissez votre pays</Text>
-                    <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={styles.countriesScroll}
+                    <TouchableOpacity
+                        style={styles.countryDropdown}
+                        onPress={() => setCountryPickerVisible(true)}
+                        activeOpacity={0.85}
                     >
-                        {COUNTRIES.map((country) => {
-                            const isSelected = country.id === selectedCountryId;
-                            return (
-                                <TouchableOpacity
-                                    key={country.id}
-                                    style={[styles.countryChip, isSelected && styles.countryChipActive]}
-                                    onPress={() => handleSelectCountry(country)}
-                                    activeOpacity={0.8}
-                                >
-                                    <Text style={styles.countryFlag}>{country.flag}</Text>
-                                    <Text style={[styles.countryName, isSelected && styles.countryNameActive]}>
-                                        {country.name}
-                                    </Text>
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </ScrollView>
+                        <Text style={styles.countryFlag}>{currentCountry.flag}</Text>
+                        <View style={styles.countryDropdownText}>
+                            <Text style={styles.countryDropdownName}>
+                                {translateText(currentCountry.name, language)}
+                            </Text>
+                            <Text style={styles.countryDialCode}>{currentCountry.dialCode}</Text>
+                        </View>
+                        <Feather name="chevron-down" size={18} color="#c4b5fd" />
+                    </TouchableOpacity>
 
                     <Text style={[styles.sectionTitle, { marginTop: 18 }]}>
                         {translateText('2. Choisissez votre opérateur Mobile Money', language)} ({translateText(currentCountry.name, language)})
@@ -577,7 +576,7 @@ export const QuickPaymentScreen: React.FC = () => {
                             </>
                         )}
                         <Text style={styles.helpText}>
-                            Une demande de paiement SasPay sera envoyée sur votre mobile. L’accès sera ouvert uniquement après confirmation du paiement.
+                            Une demande de paiement sera envoyée sur votre mobile. L’accès sera ouvert uniquement après confirmation du paiement.
                         </Text>
                     </View>
                 </View>
@@ -632,8 +631,8 @@ export const QuickPaymentScreen: React.FC = () => {
                                 <Feather name="credit-card" size={16} color="#ffffff" />
                                 <Text style={styles.directAccessText}>
                                     {language === 'en'
-                                        ? 'Other SasPay methods: cards, bank transfers, more'
-                                        : 'Autres moyens SasPay : cartes, virements, autres'}
+                                        ? 'Other methods: cards, bank transfers and more'
+                                        : 'Autres moyens : cartes, virements et autres'}
                                 </Text>
                                 <Feather name={showOtherMethods ? 'chevron-up' : 'chevron-down'} size={16} color="#ffffff" />
                             </LinearGradient>
@@ -642,7 +641,7 @@ export const QuickPaymentScreen: React.FC = () => {
                         {showOtherMethods && (
                             <View style={[styles.formContainer, { marginTop: 10 }]}>
                                 <Text style={styles.sectionTitle}>
-                                    {language === 'en' ? 'Continue on SasPay' : 'Continuer sur SasPay'}
+                                    {language === 'en' ? 'Other payment methods' : 'Autres moyens de paiement'}
                                 </Text>
                                 <Text style={styles.fieldLabel}>{language === 'en' ? 'Full name' : 'Nom complet'}</Text>
                                 <View style={styles.inputBox}>
@@ -672,8 +671,8 @@ export const QuickPaymentScreen: React.FC = () => {
                                 </View>
                                 <Text style={styles.helpText}>
                                     {language === 'en'
-                                        ? 'Choose any other payment method enabled for your country on SasPay. The final amount and fees are shown there before payment.'
-                                        : 'Choisissez sur SasPay tout autre moyen activé pour votre pays. Le montant final et les frais y seront affichés avant paiement.'}
+                                        ? 'Choose a payment method available in your country. The final amount and fees are shown before payment.'
+                                        : 'Choisissez un moyen disponible dans votre pays. Le montant final et les frais sont affichés avant paiement.'}
                                 </Text>
                                 <TouchableOpacity
                                     style={[styles.directAccessButton, { marginTop: 10 }]}
@@ -691,13 +690,106 @@ export const QuickPaymentScreen: React.FC = () => {
                                             <Feather name="external-link" size={16} color="#ffffff" />
                                         )}
                                         <Text style={styles.directAccessText}>
-                                            {language === 'en' ? 'Open SasPay checkout' : 'Ouvrir le checkout SasPay'}
+                                            {language === 'en' ? 'Continue to secure payment' : 'Continuer vers le paiement sécurisé'}
                                         </Text>
                                     </LinearGradient>
                                 </TouchableOpacity>
                             </View>
                         )}
             </ScrollView>
+
+            <Modal
+                visible={countryPickerVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setCountryPickerVisible(false)}
+            >
+                <View style={styles.countryPickerOverlay}>
+                    <TouchableOpacity
+                        style={StyleSheet.absoluteFill}
+                        onPress={() => setCountryPickerVisible(false)}
+                        activeOpacity={1}
+                    />
+                    <View style={styles.countryPickerCard}>
+                        <View style={styles.countryPickerHeader}>
+                            <View>
+                                <Text style={styles.countryPickerTitle}>
+                                    {language === 'en' ? 'Choose a country' : 'Choisir un pays'}
+                                </Text>
+                                <Text style={styles.countryPickerSubtitle}>
+                                    {language === 'en'
+                                        ? 'Search by country name or calling code'
+                                        : 'Rechercher par pays ou indicatif'}
+                                </Text>
+                            </View>
+                            <TouchableOpacity
+                                style={styles.countryPickerClose}
+                                onPress={() => setCountryPickerVisible(false)}
+                                accessibilityLabel={language === 'en' ? 'Close country list' : 'Fermer la liste des pays'}
+                            >
+                                <Feather name="x" size={18} color="#cbd5e1" />
+                            </TouchableOpacity>
+                        </View>
+
+                        <View style={styles.countrySearchBox}>
+                            <Feather name="search" size={17} color="#94a3b8" />
+                            <TextInput
+                                style={styles.countrySearchInput}
+                                value={countrySearch}
+                                onChangeText={setCountrySearch}
+                                placeholder={language === 'en' ? 'Search a country...' : 'Rechercher un pays...'}
+                                placeholderTextColor="#64748b"
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                            />
+                            {countrySearch.length > 0 && (
+                                <TouchableOpacity
+                                    onPress={() => setCountrySearch('')}
+                                    accessibilityLabel={language === 'en' ? 'Clear search' : 'Effacer la recherche'}
+                                >
+                                    <Feather name="x-circle" size={17} color="#94a3b8" />
+                                </TouchableOpacity>
+                            )}
+                        </View>
+
+                        <ScrollView
+                            style={styles.countryOptionsList}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                        >
+                            {filteredCountries.map((country) => {
+                                const isSelected = country.id === selectedCountryId;
+                                return (
+                                    <TouchableOpacity
+                                        key={country.id}
+                                        style={[styles.countryOption, isSelected && styles.countryOptionActive]}
+                                        onPress={() => {
+                                            handleSelectCountry(country);
+                                            setCountryPickerVisible(false);
+                                            setCountrySearch('');
+                                        }}
+                                        activeOpacity={0.8}
+                                    >
+                                        <Text style={styles.countryOptionFlag}>{country.flag}</Text>
+                                        <View style={styles.countryOptionText}>
+                                            <Text style={styles.countryOptionName}>
+                                                {translateText(country.name, language)}
+                                            </Text>
+                                            <Text style={styles.countryOptionDial}>{country.dialCode}</Text>
+                                        </View>
+                                        {isSelected && <Feather name="check-circle" size={18} color="#a78bfa" />}
+                                    </TouchableOpacity>
+                                );
+                            })}
+                            {filteredCountries.length === 0 && (
+                                <Text style={styles.countryNoResults}>
+                                    {language === 'en' ? 'No country found.' : 'Aucun pays trouvé.'}
+                                </Text>
+                            )}
+                        </ScrollView>
+                    </View>
+                </View>
+            </Modal>
 
             <Modal
                 visible={waitingForPayment}
@@ -716,13 +808,13 @@ export const QuickPaymentScreen: React.FC = () => {
                         </View>
 
                         <Text style={styles.modalTitle}>
-                            {currentPaymentKind === 'checkout' ? 'Paiement SasPay' : 'Validation sur votre Mobile'}
+                            {currentPaymentKind === 'checkout' ? 'Paiement sécurisé' : 'Validation sur votre Mobile'}
                         </Text>
                         <Text style={styles.modalSub}>
                             {currentPaymentKind === 'checkout'
                                 ? language === 'en'
-                                    ? 'Complete your payment on the secure SasPay page, then return to the app.'
-                                    : 'Finalisez le paiement sur la page sécurisée SasPay, puis revenez dans l’application.'
+                                    ? 'Complete your payment on the secure payment page, then return to the app.'
+                                    : 'Finalisez le paiement sur la page sécurisée, puis revenez dans l’application.'
                                 : language === 'en'
                                     ? `A payment request for ${priceFCFA.toLocaleString(numberLocale)} CFA francs is pending. Approve it on your phone.`
                                     : `Une demande de ${priceFCFA.toLocaleString(numberLocale)} FCFA est en attente. Validez-la sur votre téléphone.`}
@@ -730,7 +822,7 @@ export const QuickPaymentScreen: React.FC = () => {
                         {checkoutUrl ? (
                             <>
                                 <Text style={[styles.modalSub, { marginTop: 6, color: '#a78bfa' }]}>
-                                    Finalisez le paiement sur la page sécurisée SasPay, puis revenez ici.
+                                    Finalisez le paiement sur la page sécurisée, puis revenez ici.
                                 </Text>
                                 <TouchableOpacity
                                     style={[styles.directAccessButton, { marginTop: 14 }]}
@@ -749,7 +841,7 @@ export const QuickPaymentScreen: React.FC = () => {
                         ) : (
                             <Text style={[styles.modalSub, { marginTop: 6, color: '#a78bfa' }]}>
                                 {currentPaymentKind === 'checkout'
-                                    ? 'La session de paiement est en attente. Ouvrez la page SasPay pour la finaliser.'
+                                    ? 'La session de paiement est en attente. Ouvrez la page de paiement pour la finaliser.'
                                     : 'Confirmez avec votre code PIN secret sur votre téléphone pour finaliser l’opération.'}
                             </Text>
                         )}
@@ -762,7 +854,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                 {verifying
                                     ? 'Vérification du paiement...'
                                     : currentPaymentKind === 'checkout'
-                                        ? 'En attente de confirmation SasPay...'
+                                        ? 'En attente de confirmation du paiement...'
                                         : 'En attente de votre code PIN...'}
                             </Text>
                         </View>
@@ -977,37 +1069,130 @@ const styles = StyleSheet.create({
         color: '#ffffff',
         marginBottom: 10,
     },
-    countriesScroll: {
-        flexDirection: 'row',
-        gap: 8,
-        paddingBottom: 4,
-    },
-    countryChip: {
+    countryDropdown: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
-        paddingHorizontal: 14,
-        paddingVertical: 9,
+        gap: 12,
+        paddingHorizontal: 16,
+        paddingVertical: 14,
         backgroundColor: 'rgba(15, 23, 42, 0.7)',
-        borderRadius: 24,
+        borderRadius: 14,
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.1)',
+        borderColor: 'rgba(167, 139, 250, 0.35)',
     },
-    countryChipActive: {
-        backgroundColor: 'rgba(139, 92, 246, 0.25)',
-        borderColor: '#a78bfa',
+    countryDropdownText: {
+        flex: 1,
+        gap: 3,
     },
     countryFlag: {
-        fontSize: 16,
+        fontSize: 22,
     },
-    countryName: {
-        color: '#94a3b8',
-        fontSize: 13,
-        fontWeight: '600',
-    },
-    countryNameActive: {
+    countryDropdownName: {
         color: '#ffffff',
+        fontSize: 15,
         fontWeight: '700',
+    },
+    countryDialCode: {
+        color: '#94a3b8',
+        fontSize: 12,
+    },
+    countryPickerOverlay: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 20,
+        backgroundColor: 'rgba(2, 6, 23, 0.78)',
+    },
+    countryPickerCard: {
+        width: '100%',
+        maxWidth: 480,
+        maxHeight: '82%',
+        padding: 20,
+        backgroundColor: '#0f172a',
+        borderRadius: 22,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.12)',
+    },
+    countryPickerHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        marginBottom: 18,
+    },
+    countryPickerTitle: {
+        color: '#ffffff',
+        fontSize: 18,
+        fontWeight: '800',
+    },
+    countryPickerSubtitle: {
+        color: '#94a3b8',
+        fontSize: 12,
+        marginTop: 4,
+    },
+    countryPickerClose: {
+        width: 36,
+        height: 36,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+        borderRadius: 18,
+    },
+    countrySearchBox: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        paddingHorizontal: 13,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.12)',
+        borderRadius: 12,
+        backgroundColor: 'rgba(2, 6, 23, 0.45)',
+        marginBottom: 12,
+    },
+    countrySearchInput: {
+        flex: 1,
+        minHeight: 46,
+        color: '#ffffff',
+        fontSize: 14,
+    },
+    countryOptionsList: {
+        maxHeight: 420,
+    },
+    countryOption: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        minHeight: 62,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: 'transparent',
+    },
+    countryOptionActive: {
+        backgroundColor: 'rgba(139, 92, 246, 0.16)',
+        borderColor: 'rgba(167, 139, 250, 0.45)',
+    },
+    countryOptionFlag: {
+        fontSize: 23,
+    },
+    countryOptionText: {
+        flex: 1,
+        gap: 3,
+    },
+    countryOptionName: {
+        color: '#f8fafc',
+        fontSize: 14,
+        fontWeight: '700',
+    },
+    countryOptionDial: {
+        color: '#94a3b8',
+        fontSize: 12,
+    },
+    countryNoResults: {
+        color: '#94a3b8',
+        textAlign: 'center',
+        paddingVertical: 24,
     },
     operatorsGrid: {
         flexDirection: 'row',

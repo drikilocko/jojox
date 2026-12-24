@@ -19,7 +19,7 @@ import {
 import {
     Montserrat_900Black,
 } from '@expo-google-fonts/montserrat/900Black';
-import { ShopProvider, useShop } from './src/context/ShopContext';
+import { VipProvider, useVip } from './src/context/VipContext';
 import { GateScreen } from './src/screens/GateScreen';
 import { QuickPaymentScreen } from './src/screens/QuickPaymentScreen';
 import { VideoAdminScreen } from './src/screens/VideoAdminScreen';
@@ -27,7 +27,7 @@ import { VideoLibraryScreen } from './src/screens/VideoLibraryScreen';
 import { LanguageProvider } from './src/context/LanguageContext';
 
 const MainNavigator: React.FC = () => {
-    const { activeScreen } = useShop();
+    const { activeScreen } = useVip();
 
     const renderScreen = () => {
         switch (activeScreen) {
@@ -68,12 +68,12 @@ export default function App() {
 
     return (
         <LanguageProvider>
-            <ShopProvider>
+            <VipProvider>
                 <SafeAreaView style={styles.safeArea}>
                     <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
                     <MainNavigator />
                 </SafeAreaView>
-            </ShopProvider>
+            </VipProvider>
         </LanguageProvider>
     );
 }

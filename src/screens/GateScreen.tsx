@@ -14,7 +14,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LocalizedText as Text, LocalizedTextInput as TextInput, useLanguage } from '../context/LanguageContext';
-import { useShop } from '../context/ShopContext';
+import { useVip } from '../context/VipContext';
 import {
     getSavedAccessCode,
     getPaidAccessExpiry,
@@ -28,7 +28,7 @@ import { GATE_BG_IMAGE } from '../data/media';
 const { height } = Dimensions.get('window');
 
 export const GateScreen: React.FC = () => {
-    const { navigateTo } = useShop();
+    const { navigateTo } = useVip();
     const { language } = useLanguage();
     const [error, setError] = useState<string | null>(null);
     const [hasPaidAccess, setHasPaidAccess] = useState(false);
@@ -48,7 +48,7 @@ export const GateScreen: React.FC = () => {
                 setSavedAccessCode(savedCode);
             })
             .catch((accessError: unknown) => {
-                console.error('Unable to verify saved SasPay access.', accessError);
+                console.error('Unable to verify saved payment access.', accessError);
                 if (mounted) setError('Impossible de vérifier votre accès enregistré.');
             })
             .finally(() => {
@@ -168,7 +168,7 @@ export const GateScreen: React.FC = () => {
                                     <Text style={styles.noCodePrompt}>
                                         {hasPaidAccess
                                             ? 'Votre abonnement est actif.'
-                                            : 'Un paiement SasPay est en attente de vérification.'}
+                                            : 'Un paiement est en attente de vérification.'}
                                     </Text>
                                 )}
 
@@ -280,7 +280,7 @@ export const GateScreen: React.FC = () => {
                                 <View style={styles.badgesRow}>
                                     <View style={styles.badgeItem}>
                                         <Feather name="lock" size={12} color="#10b981" />
-                                        <Text style={styles.badgeLabel}>SasPay</Text>
+                                        <Text style={styles.badgeLabel}>Paiement sécurisé</Text>
                                     </View>
                                     <View style={styles.badgeItem}>
                                         <View style={[styles.badgeDot, { backgroundColor: '#3b82f6' }]} />
