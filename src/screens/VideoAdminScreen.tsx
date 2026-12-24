@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
+    ImageBackground,
+    Modal,
     Platform,
     ScrollView,
     StyleSheet,
@@ -10,7 +12,9 @@ import {
     View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useVip } from '../context/VipContext';
+import { useLanguage } from '../context/LanguageContext';
 import { supabase, supabasePublishableKey, supabaseUrl } from '../lib/supabase';
 
 type VideoVisibility = 'public' | 'members';
@@ -21,6 +25,8 @@ interface AdminVideo {
     description: string;
     objectPath: string;
     coverPath: string | null;
+    coverUrl: string | null;
+    videoUrl: string | null;
     visibility: VideoVisibility;
     createdAt: string;
 }
@@ -55,7 +61,7 @@ async function fetchAdminVideos(): Promise<AdminVideo[]> {
     if (error) throw error;
     if (!Array.isArray(data)) throw new Error('Réponse vidéo invalide.');
 
-    return data.map((row): AdminVideo => {
+    const videos = data.map((row): AdminVideo => {
         if (
             !isRecord(row)
             || typeof row.id !== 'string'
@@ -74,10 +80,28 @@ async function fetchAdminVideos(): Promise<AdminVideo[]> {
             description: row.description,
             objectPath: row.object_path,
             coverPath: row.cover_path,
+            coverUrl: null,
+            videoUrl: null,
             visibility: row.visibility,
             createdAt: row.created_at,
         };
     });
+
+    return Promise.all(videos.map(async (video) => {
+        const [videoResult, coverResult] = await Promise.all([
+            supabase.storage.from('vip-videos').createSignedUrl(video.objectPath, 60 * 60),
+            video.coverPath
+                ? supabase.storage.from('vip-videos').createSignedUrl(video.coverPath, 60 * 60)
+                : Promise.resolve({ data: null, error: null }),
+        ]);
+        if (videoResult.error) throw videoResult.error;
+        if (coverResult.error) throw coverResult.error;
+        return {
+            ...video,
+            videoUrl: videoResult.data.signedUrl,
+            coverUrl: coverResult.data?.signedUrl ?? null,
+        };
+    }));
 }
 
 function createBlurredVideoCover(source: File): Promise<File> {
@@ -204,6 +228,7 @@ async function uploadVideoWithProgress(
 
 export const VideoAdminScreen: React.FC = () => {
     const { navigateTo } = useVip();
+    const { language, setLanguage } = useLanguage();
     const [email, setEmail] = useState(ADMIN_EMAIL);
     const [password, setPassword] = useState('');
     const [isAdmin, setIsAdmin] = useState(false);
@@ -216,9 +241,41 @@ export const VideoAdminScreen: React.FC = () => {
     const [visibility, setVisibility] = useState<VideoVisibility>('members');
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [selectedCoverFile, setSelectedCoverFile] = useState<File | null>(null);
+    const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
     const [generatingCover, setGeneratingCover] = useState(false);
+    const [addModalVisible, setAddModalVisible] = useState(false);
+    const [addStep, setAddStep] = useState(1);
+    const [editingVideo, setEditingVideo] = useState<AdminVideo | null>(null);
+    const [actionVideo, setActionVideo] = useState<AdminVideo | null>(null);
+    const [previewVideo, setPreviewVideo] = useState<AdminVideo | null>(null);
+    const [editTitle, setEditTitle] = useState('');
+    const [editDescription, setEditDescription] = useState('');
+    const [editVisibility, setEditVisibility] = useState<VideoVisibility>('members');
     const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
     const coverRequestId = useRef(0);
+    const t = (fr: string, en: string) => language === 'en' ? en : fr;
+
+    useEffect(() => {
+        if (!selectedFile || Platform.OS !== 'web') {
+            setVideoPreviewUrl(null);
+            return;
+        }
+        const previewUrl = URL.createObjectURL(selectedFile);
+        setVideoPreviewUrl(previewUrl);
+        return () => URL.revokeObjectURL(previewUrl);
+    }, [selectedFile]);
+
+    useEffect(() => {
+        if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+        const rootOverflow = document.documentElement.style.overflowX;
+        const bodyOverflow = document.body.style.overflowX;
+        document.documentElement.style.overflowX = 'hidden';
+        document.body.style.overflowX = 'hidden';
+        return () => {
+            document.documentElement.style.overflowX = rootOverflow;
+            document.body.style.overflowX = bodyOverflow;
+        };
+    }, []);
 
     const refreshVideos = async () => {
         const rows = await fetchAdminVideos();
@@ -337,6 +394,53 @@ export const VideoAdminScreen: React.FC = () => {
         input.click();
     };
 
+    const openAddModal = () => {
+        coverRequestId.current += 1;
+        setTitle('');
+        setDescription('');
+        setVisibility('members');
+        setSelectedFile(null);
+        setSelectedCoverFile(null);
+        setAddStep(1);
+        setError(null);
+        setAddModalVisible(true);
+    };
+
+    const openEditModal = (video: AdminVideo) => {
+        setEditTitle(video.title);
+        setEditDescription(video.description);
+        setEditVisibility(video.visibility);
+        setEditingVideo(video);
+        setError(null);
+    };
+
+    const handleSaveEdit = async () => {
+        if (!editingVideo || !editTitle.trim()) {
+            setError('Saisis un titre pour cette vidéo.');
+            return;
+        }
+
+        setBusy(true);
+        setError(null);
+        try {
+            const { error: updateError } = await supabase
+                .from('vip_videos')
+                .update({
+                    title: editTitle.trim(),
+                    description: editDescription.trim(),
+                    visibility: editVisibility,
+                })
+                .eq('id', editingVideo.id);
+            if (updateError) throw updateError;
+            await refreshVideos();
+            setEditingVideo(null);
+        } catch (updateError: unknown) {
+            setError(errorText(updateError));
+        } finally {
+            setBusy(false);
+        }
+    };
+
     const handleUpload = async () => {
         if (!selectedFile || !selectedCoverFile || !title.trim()) {
             setError('Choisis une vidéo, attends la préparation de sa couverture et saisis un titre.');
@@ -382,6 +486,8 @@ export const VideoAdminScreen: React.FC = () => {
             setSelectedFile(null);
             setSelectedCoverFile(null);
             setVisibility('members');
+            setAddModalVisible(false);
+            setAddStep(1);
         } catch (uploadError: unknown) {
             let message = errorText(uploadError);
             if (!metadataSaved && uploadedPaths.length > 0) {
@@ -397,23 +503,6 @@ export const VideoAdminScreen: React.FC = () => {
         } finally {
             setBusy(false);
             setUploadProgress(null);
-        }
-    };
-
-    const handleVisibilityChange = async (video: AdminVideo, nextVisibility: VideoVisibility) => {
-        setBusy(true);
-        setError(null);
-        try {
-            const { error: updateError } = await supabase
-                .from('vip_videos')
-                .update({ visibility: nextVisibility })
-                .eq('id', video.id);
-            if (updateError) throw updateError;
-            await refreshVideos();
-        } catch (updateError: unknown) {
-            setError(errorText(updateError));
-        } finally {
-            setBusy(false);
         }
     };
 
@@ -446,19 +535,23 @@ export const VideoAdminScreen: React.FC = () => {
         return (
             <View style={styles.centered}>
                 <ActivityIndicator size="large" color="#a78bfa" />
-                <Text style={styles.muted}>Vérification de la session admin…</Text>
+                <Text style={styles.muted}>{t('Vérification de la session admin…', 'Checking admin session…')}</Text>
             </View>
         );
     }
 
     if (!isAdmin) {
         return (
-            <ScrollView contentContainerStyle={styles.loginPage}>
+            <ScrollView
+                horizontal={false}
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.loginPage}
+            >
                 <View style={styles.loginCard}>
                     <Feather name="shield" size={30} color="#a78bfa" />
-                    <Text style={styles.heading}>Administration vidéo</Text>
-                    <Text style={styles.muted}>Connecte-toi avec le compte administrateur Supabase.</Text>
-                    <Text style={styles.label}>E-mail</Text>
+                    <Text style={styles.heading}>{t('Administration vidéo', 'Video administration')}</Text>
+                    <Text style={styles.muted}>{t('Connecte-toi avec le compte administrateur.', 'Sign in with the administrator account.')}</Text>
+                    <Text style={styles.label}>{t('E-mail', 'Email')}</Text>
                     <TextInput
                         style={styles.input}
                         value={email}
@@ -469,13 +562,13 @@ export const VideoAdminScreen: React.FC = () => {
                         placeholder="jojo@gmail.com"
                         placeholderTextColor="#64748b"
                     />
-                    <Text style={styles.label}>Mot de passe</Text>
+                    <Text style={styles.label}>{t('Mot de passe', 'Password')}</Text>
                     <TextInput
                         style={styles.input}
                         value={password}
                         onChangeText={setPassword}
                         secureTextEntry
-                        placeholder="Mot de passe administrateur"
+                        placeholder={t('Mot de passe administrateur', 'Administrator password')}
                         placeholderTextColor="#64748b"
                         onSubmitEditing={handleLogin}
                     />
@@ -483,10 +576,10 @@ export const VideoAdminScreen: React.FC = () => {
                     <TouchableOpacity style={styles.primaryButton} onPress={handleLogin} disabled={busy}>
                         {busy
                             ? <ActivityIndicator color="#ffffff" />
-                            : <Text style={styles.primaryButtonText}>Se connecter</Text>}
+                            : <Text style={styles.primaryButtonText}>{t('Se connecter', 'Sign in')}</Text>}
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.linkButton} onPress={() => navigateTo('gate')}>
-                        <Text style={styles.linkText}>Retour à l’accueil</Text>
+                        <Text style={styles.linkText}>{t('Retour à l’accueil', 'Back to home')}</Text>
                     </TouchableOpacity>
                 </View>
             </ScrollView>
@@ -494,152 +587,514 @@ export const VideoAdminScreen: React.FC = () => {
     }
 
     return (
-        <ScrollView contentContainerStyle={styles.page}>
+        <ScrollView
+            horizontal={false}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.page}
+        >
             <View style={styles.header}>
                 <View>
-                    <Text style={styles.heading}>Gestion des vidéos</Text>
-                    <Text style={styles.muted}>Les fichiers sont privés dans le stockage; seules les vidéos publiques sont visibles sans pass.</Text>
-                </View>
-                <TouchableOpacity style={styles.secondaryButton} onPress={handleLogout} disabled={busy}>
-                    <Text style={styles.secondaryButtonText}>Déconnexion</Text>
-                </TouchableOpacity>
-            </View>
-
-            <View style={styles.card}>
-                <Text style={styles.sectionTitle}>Ajouter une vidéo</Text>
-                <Text style={styles.label}>Titre</Text>
-                <TextInput
-                    style={styles.input}
-                    value={title}
-                    onChangeText={setTitle}
-                    maxLength={120}
-                    placeholder="Titre de la vidéo"
-                    placeholderTextColor="#64748b"
-                />
-                <Text style={styles.label}>Description</Text>
-                <TextInput
-                    style={[styles.input, styles.descriptionInput]}
-                    value={description}
-                    onChangeText={setDescription}
-                    multiline
-                    textAlignVertical="top"
-                    placeholder="Description"
-                    placeholderTextColor="#64748b"
-                />
-                <View style={styles.visibilityRow}>
-                    {(['public', 'members'] as const).map((value) => (
-                        <TouchableOpacity
-                            key={value}
-                            style={[styles.visibilityButton, visibility === value && styles.visibilitySelected]}
-                            onPress={() => setVisibility(value)}
-                        >
-                            <Text style={styles.visibilityText}>
-                                {value === 'public' ? 'Public · essai gratuit' : 'Privé · membres'}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
-                </View>
-                <TouchableOpacity
-                    style={styles.secondaryButton}
-                    onPress={handlePickVideo}
-                    disabled={busy || generatingCover}
-                >
-                    <Text style={styles.secondaryButtonText}>
-                        {selectedFile ? selectedFile.name : 'Choisir une vidéo (100 Mo max.)'}
+                    <Text style={styles.heading}>{t('Gestion des vidéos', 'Video library')}</Text>
+                    <Text style={styles.muted}>
+                        {t('Ajoute et organise les vidéos de ton espace VIP.', 'Add and organize videos for your VIP library.')}
                     </Text>
-                </TouchableOpacity>
-                <Text style={styles.muted}>
-                    {generatingCover
-                        ? 'Préparation de la couverture floutée…'
-                        : selectedCoverFile
-                            ? 'Couverture floutée prête.'
-                            : 'Une couverture floutée sera créée automatiquement.'}
-                </Text>
-                <TouchableOpacity
-                    style={styles.primaryButton}
-                    onPress={handleUpload}
-                    disabled={busy || generatingCover}
-                >
-                    {busy
-                        ? <ActivityIndicator color="#ffffff" />
-                        : <Text style={styles.primaryButtonText}>Envoyer la vidéo</Text>}
-                </TouchableOpacity>
-                {uploadProgress && (
-                    <View style={styles.uploadProgress}>
-                        <View style={styles.progressLabelRow}>
-                            <Text style={styles.muted}>
-                                {uploadProgress.transferredBytes >= uploadProgress.totalBytes
-                                    ? 'Envoi terminé, enregistrement…'
-                                    : `Envoi des fichiers · ${Math.floor((uploadProgress.transferredBytes / uploadProgress.totalBytes) * 100)} %`}
-                            </Text>
-                            <Text style={styles.progressAmount}>
-                                {formatMegabytes(uploadProgress.transferredBytes)} / {formatMegabytes(uploadProgress.totalBytes)} Mo
-                            </Text>
-                        </View>
-                        <View
-                            style={styles.progressTrack}
-                            accessibilityRole="progressbar"
-                            accessibilityValue={{
-                                min: 0,
-                                max: 100,
-                                now: Math.floor((uploadProgress.transferredBytes / uploadProgress.totalBytes) * 100),
-                            }}
-                        >
-                            <View
-                                style={[
-                                    styles.progressFill,
-                                    {
-                                        width: `${Math.min(100, (uploadProgress.transferredBytes / uploadProgress.totalBytes) * 100)}%`,
-                                    },
-                                ]}
-                            />
-                        </View>
+                </View>
+                <View style={styles.headerActions}>
+                    <View style={styles.languageSwitcher}>
+                        {(['fr', 'en'] as const).map((value) => (
+                            <TouchableOpacity
+                                key={value}
+                                style={[styles.languageOption, language === value && styles.languageOptionActive]}
+                                onPress={() => setLanguage(value)}
+                                accessibilityRole="button"
+                                accessibilityLabel={value === 'fr' ? 'Français' : 'English'}
+                                accessibilityState={{ selected: language === value }}
+                            >
+                                <Text style={[styles.languageOptionText, language === value && styles.languageOptionTextActive]}>
+                                    {value.toUpperCase()}
+                                </Text>
+                            </TouchableOpacity>
+                        ))}
                     </View>
-                )}
+                    <TouchableOpacity style={styles.secondaryButton} onPress={handleLogout} disabled={busy}>
+                        <Text style={styles.secondaryButtonText}>{t('Déconnexion', 'Sign out')}</Text>
+                    </TouchableOpacity>
+                </View>
             </View>
 
             {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
 
-            <View style={styles.card}>
+            <View style={styles.librarySection}>
                 <View style={styles.listHeader}>
-                    <Text style={styles.sectionTitle}>Bibliothèque ({videos.length})</Text>
-                    <TouchableOpacity onPress={() => { void refreshVideos().catch((loadError: unknown) => setError(errorText(loadError))); }}>
-                        <Text style={styles.linkText}>Actualiser</Text>
-                    </TouchableOpacity>
+                    <View>
+                        <Text style={styles.sectionTitle}>{t('Vos vidéos', 'Your videos')}</Text>
+                        <Text style={styles.muted}>
+                            {videos.length} {t(videos.length === 1 ? 'vidéo enregistrée' : 'vidéos enregistrées', videos.length === 1 ? 'video saved' : 'videos saved')}
+                        </Text>
+                    </View>
+                    <View style={styles.libraryActions}>
+                        <TouchableOpacity
+                            style={styles.addButton}
+                            onPress={openAddModal}
+                            disabled={busy}
+                            accessibilityLabel={t('Ajouter une vidéo', 'Add a video')}
+                        >
+                            <Feather name="plus" size={23} color="#ffffff" />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            style={styles.refreshButton}
+                            onPress={() => { void refreshVideos().catch((loadError: unknown) => setError(errorText(loadError))); }}
+                            accessibilityLabel={t('Actualiser les vidéos', 'Refresh videos')}
+                        >
+                            <Feather name="refresh-cw" size={17} color="#cbd5e1" />
+                        </TouchableOpacity>
+                    </View>
                 </View>
                 {videos.length === 0
-                    ? <Text style={styles.muted}>Aucune vidéo publiée.</Text>
-                    : videos.map((video) => (
-                        <View key={video.id} style={styles.videoRow}>
-                            <View style={styles.videoDetails}>
-                                <Text style={styles.videoTitle}>{video.title}</Text>
-                                {!!video.description && <Text style={styles.muted}>{video.description}</Text>}
-                                <Text style={styles.visibilityStatus}>
-                                    {video.visibility === 'public' ? 'Visible en essai gratuit' : 'Réservée aux membres'}
-                                </Text>
+                    ? (
+                        <TouchableOpacity style={styles.emptyState} onPress={openAddModal} activeOpacity={0.85}>
+                            <View style={styles.emptyIcon}>
+                                <Feather name="video" size={26} color="#c4b5fd" />
                             </View>
-                            <View style={styles.rowActions}>
-                                <TouchableOpacity
-                                    style={styles.secondaryButton}
-                                    onPress={() => handleVisibilityChange(video, video.visibility === 'public' ? 'members' : 'public')}
-                                    disabled={busy}
+                            <Text style={styles.emptyTitle}>{t('Aucune vidéo pour l’instant', 'No videos yet')}</Text>
+                            <Text style={styles.muted}>{t('Appuie ici ou sur + pour ajouter ta première vidéo.', 'Tap here or + to add your first video.')}</Text>
+                        </TouchableOpacity>
+                    ) : (
+                        <View style={styles.videoGrid}>
+                            {videos.map((video) => (
+                                <View
+                                    key={video.id}
+                                    style={[styles.videoCard, actionVideo?.id === video.id && styles.videoCardMenuOpen]}
                                 >
-                                    <Text style={styles.secondaryButtonText}>
-                                        {video.visibility === 'public' ? 'Rendre privée' : 'Rendre publique'}
+                                    <TouchableOpacity
+                                        style={styles.videoCover}
+                                        onPress={() => {
+                                            setActionVideo(null);
+                                            setPreviewVideo(video);
+                                        }}
+                                        activeOpacity={0.9}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={t(`Aperçu de ${video.title}`, `Preview ${video.title}`)}
+                                    >
+                                        {video.coverUrl ? (
+                                            <ImageBackground
+                                                source={{ uri: video.coverUrl }}
+                                                style={styles.videoCoverImage}
+                                            />
+                                        ) : (
+                                            <View style={styles.videoCoverFallback}>
+                                                <Feather name="video" size={30} color="#a78bfa" />
+                                            </View>
+                                        )}
+                                        <View style={styles.playPreviewButton}>
+                                            <Feather name="play" size={22} color="#ffffff" />
+                                        </View>
+                                        <View style={[
+                                            styles.visibilityPill,
+                                            video.visibility === 'public' ? styles.publicPill : styles.membersPill,
+                                        ]}>
+                                            <Text style={styles.visibilityPillText}>
+                                                {video.visibility === 'public' ? 'PUBLIC' : t('MEMBRES', 'MEMBERS')}
+                                            </Text>
+                                        </View>
+                                        <LinearGradient
+                                            colors={['transparent', 'rgba(0, 0, 0, 0.88)']}
+                                            style={styles.videoBottomShade}
+                                        />
+                                        <Text style={styles.videoOverlayTitle} numberOfLines={2}>
+                                            {video.title}
+                                        </Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        style={styles.moreActionsButton}
+                                        onPress={() => setActionVideo(actionVideo?.id === video.id ? null : video)}
+                                        disabled={busy}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={t(`Actions pour ${video.title}`, `Actions for ${video.title}`)}
+                                        accessibilityState={{ expanded: actionVideo?.id === video.id }}
+                                    >
+                                        <Feather name="more-vertical" size={20} color="#ffffff" />
+                                    </TouchableOpacity>
+                                    {actionVideo?.id === video.id && (
+                                        <View style={styles.videoActionPopover}>
+                                        <TouchableOpacity
+                                            style={styles.videoActionItem}
+                                            onPress={() => {
+                                                setActionVideo(null);
+                                                openEditModal(video);
+                                            }}
+                                        >
+                                            <Feather name="edit-2" size={15} color="#c4b5fd" />
+                                            <Text style={styles.videoActionText}>{t('Modifier', 'Edit')}</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            style={[styles.videoActionItem, styles.videoActionDelete]}
+                                            onPress={() => {
+                                                setActionVideo(null);
+                                                void handleDelete(video);
+                                            }}
+                                        >
+                                            <Feather name="trash-2" size={15} color="#fca5a5" />
+                                            <Text style={[styles.videoActionText, styles.videoActionDeleteText]}>
+                                                {t('Supprimer', 'Delete')}
+                                            </Text>
+                                        </TouchableOpacity>
+                                        </View>
+                                    )}
+                                </View>
+                            ))}
+                        </View>
+                    )}
+            </View>
+
+            <Modal
+                visible={previewVideo !== null}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setPreviewVideo(null)}
+            >
+                <View style={styles.modalOverlay}>
+                    <View style={styles.previewModalCard}>
+                        <View style={styles.modalHeader}>
+                            <Text style={styles.modalTitle} numberOfLines={2}>{previewVideo?.title}</Text>
+                            <TouchableOpacity
+                                style={styles.modalClose}
+                                onPress={() => setPreviewVideo(null)}
+                                accessibilityLabel={t('Fermer l’aperçu', 'Close preview')}
+                            >
+                                <Feather name="x" size={20} color="#cbd5e1" />
+                            </TouchableOpacity>
+                        </View>
+                        {Platform.OS === 'web' && previewVideo?.videoUrl ? React.createElement('video', {
+                            src: previewVideo.videoUrl,
+                            poster: previewVideo.coverUrl || undefined,
+                            controls: true,
+                            playsInline: true,
+                            preload: 'metadata',
+                            style: {
+                                width: '100%',
+                                maxHeight: '72vh',
+                                aspectRatio: '9 / 16',
+                                objectFit: 'contain',
+                                backgroundColor: '#020617',
+                                borderRadius: 12,
+                            },
+                        }) : previewVideo?.coverUrl ? (
+                            <ImageBackground
+                                source={{ uri: previewVideo.coverUrl }}
+                                style={styles.previewFallback}
+                            />
+                        ) : null}
+                        {previewVideo?.description ? (
+                            <Text style={styles.muted}>{previewVideo.description}</Text>
+                        ) : null}
+                    </View>
+                </View>
+            </Modal>
+
+            <Modal
+                visible={addModalVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() => !busy && setAddModalVisible(false)}
+            >
+                <View style={styles.modalOverlay}>
+                    <ScrollView contentContainerStyle={styles.modalScrollContent} keyboardShouldPersistTaps="handled">
+                        <View style={styles.modalCard}>
+                            <View style={styles.modalHeader}>
+                                <View>
+                                    <Text style={styles.modalTitle}>{t('Ajouter une vidéo', 'Add a video')}</Text>
+                                    <Text style={styles.muted}>{t(`Étape ${addStep} sur 3`, `Step ${addStep} of 3`)}</Text>
+                                </View>
+                                <TouchableOpacity
+                                    style={styles.modalClose}
+                                    onPress={() => setAddModalVisible(false)}
+                                    disabled={busy}
+                                    accessibilityLabel={t('Fermer', 'Close')}
+                                >
+                                    <Feather name="x" size={20} color="#cbd5e1" />
+                                </TouchableOpacity>
+                            </View>
+
+                            <View style={styles.stepsRow}>
+                                {[1, 2, 3].map((step) => (
+                                    <View key={step} style={[styles.stepDot, step <= addStep && styles.stepDotActive]}>
+                                        <Text style={styles.stepDotText}>{step}</Text>
+                                    </View>
+                                ))}
+                            </View>
+
+                            {addStep === 1 && (
+                                <View style={styles.wizardContent}>
+                                    <Text style={styles.wizardHeading}>{t('1. Choisir la vidéo', '1. Choose a video')}</Text>
+                                    <Text style={styles.muted}>{t('MP4, WebM ou QuickTime · 100 Mo maximum', 'MP4, WebM or QuickTime · 100 MB maximum')}</Text>
+                                    {videoPreviewUrl ? (
+                                        <View style={styles.uploadPreviewFrame}>
+                                            {React.createElement('video', {
+                                                src: videoPreviewUrl,
+                                                controls: true,
+                                                muted: true,
+                                                playsInline: true,
+                                                preload: 'metadata',
+                                                style: {
+                                                    display: 'block',
+                                                    width: '100%',
+                                                    height: '100%',
+                                                    objectFit: 'contain',
+                                                    backgroundColor: '#020617',
+                                                },
+                                            })}
+                                        </View>
+                                    ) : (
+                                        <TouchableOpacity
+                                            style={styles.filePicker}
+                                            onPress={handlePickVideo}
+                                            disabled={busy || generatingCover}
+                                        >
+                                            <Feather name="upload-cloud" size={28} color="#c4b5fd" />
+                                            <Text style={styles.filePickerTitle}>
+                                                {t('Sélectionner un fichier vidéo', 'Choose a video file')}
+                                            </Text>
+                                            <Text style={styles.muted}>
+                                                {t('Choisis une vidéo depuis ton appareil', 'Pick a video from your device')}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    )}
+                                    {selectedFile && (
+                                        <View style={styles.selectedFileRow}>
+                                            <Text style={styles.selectedFileName} numberOfLines={1}>{selectedFile.name}</Text>
+                                            <TouchableOpacity
+                                                style={styles.changeVideoButton}
+                                                onPress={handlePickVideo}
+                                                disabled={busy || generatingCover}
+                                            >
+                                                <Text style={styles.changeVideoText}>{t('Changer', 'Change')}</Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    )}
+                                    <Text style={styles.muted}>
+                                        {generatingCover
+                                            ? t('Préparation de l’aperçu…', 'Preparing preview…')
+                                            : selectedCoverFile
+                                                ? t('Aperçu prêt', 'Preview ready')
+                                                : ''}
                                     </Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    style={styles.deleteButton}
-                                    onPress={() => handleDelete(video)}
-                                    disabled={busy}
-                                    accessibilityLabel={`Supprimer ${video.title}`}
-                                >
-                                    <Feather name="trash-2" size={16} color="#fecaca" />
-                                </TouchableOpacity>
+                                </View>
+                            )}
+
+                            {addStep === 2 && (
+                                <View style={styles.wizardContent}>
+                                    <Text style={styles.wizardHeading}>{t('2. Informations', '2. Details')}</Text>
+                                    <Text style={styles.label}>{t('Titre de la vidéo *', 'Video title *')}</Text>
+                                    <TextInput
+                                        style={styles.input}
+                                        value={title}
+                                        onChangeText={setTitle}
+                                        maxLength={120}
+                                        placeholder={t('Ex. Ma nouvelle vidéo', 'e.g. My new video')}
+                                        placeholderTextColor="#64748b"
+                                    />
+                                    <Text style={styles.label}>{t('Description (facultatif)', 'Description (optional)')}</Text>
+                                    <TextInput
+                                        style={[styles.input, styles.descriptionInput]}
+                                        value={description}
+                                        onChangeText={setDescription}
+                                        multiline
+                                        textAlignVertical="top"
+                                        placeholder={t('Quelques mots sur la vidéo', 'A few words about the video')}
+                                        placeholderTextColor="#64748b"
+                                    />
+                                    <Text style={styles.label}>{t('Qui peut la voir ?', 'Who can watch it?')}</Text>
+                                    <View style={styles.visibilityRow}>
+                                        {(['public', 'members'] as const).map((value) => (
+                                            <TouchableOpacity
+                                                key={value}
+                                                style={[styles.visibilityButton, visibility === value && styles.visibilitySelected]}
+                                                onPress={() => setVisibility(value)}
+                                            >
+                                                <Text style={styles.visibilityText}>
+                                                    {value === 'public' ? t('Tout le monde', 'Everyone') : t('Membres VIP', 'VIP members')}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        ))}
+                                    </View>
+                                    <Text style={styles.muted}>
+                                        {visibility === 'public'
+                                            ? t('Cette vidéo sera visible gratuitement.', 'This video will be available to everyone.')
+                                            : t('Cette vidéo sera réservée aux membres VIP.', 'This video will be reserved for VIP members.')}
+                                    </Text>
+                                </View>
+                            )}
+
+                            {addStep === 3 && (
+                                <View style={styles.wizardContent}>
+                                    <Text style={styles.wizardHeading}>{t('3. Vérifier et enregistrer', '3. Review and save')}</Text>
+                                    {selectedCoverFile && (
+                                        <View style={styles.reviewPreview}>
+                                            <Feather name="check-circle" size={25} color="#34d399" />
+                                            <Text style={styles.reviewPreviewText}>{t('Vidéo et aperçu prêts', 'Video and preview are ready')}</Text>
+                                        </View>
+                                    )}
+                                    <Text style={styles.reviewTitle}>{title.trim() || t('Sans titre', 'Untitled')}</Text>
+                                    <Text style={styles.muted}>{description.trim() || t('Aucune description', 'No description')}</Text>
+                                    <Text style={styles.visibilityStatus}>
+                                        {visibility === 'public' ? t('Visible gratuitement', 'Available to everyone') : t('Réservée aux membres VIP', 'Reserved for VIP members')}
+                                    </Text>
+                                    <Text style={styles.muted}>
+                                        Fichier : {selectedFile?.name} · {selectedFile ? formatMegabytes(selectedFile.size) : '0'} Mo
+                                    </Text>
+                                </View>
+                            )}
+
+                            {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+                            {uploadProgress && (
+                                <View style={styles.uploadProgress}>
+                                    <View style={styles.progressLabelRow}>
+                                        <Text style={styles.muted}>
+                                            {uploadProgress.transferredBytes >= uploadProgress.totalBytes
+                                                ? t('Enregistrement…', 'Saving…')
+                                                : t('Envoi', 'Uploading') + ` · ${Math.floor((uploadProgress.transferredBytes / uploadProgress.totalBytes) * 100)} %`}
+                                        </Text>
+                                        <Text style={styles.progressAmount}>
+                                            {formatMegabytes(uploadProgress.transferredBytes)} / {formatMegabytes(uploadProgress.totalBytes)} {t('Mo', 'MB')}
+                                        </Text>
+                                    </View>
+                                    <View style={styles.progressTrack}>
+                                        <View
+                                            style={[
+                                                styles.progressFill,
+                                                { width: `${Math.min(100, (uploadProgress.transferredBytes / uploadProgress.totalBytes) * 100)}%` },
+                                            ]}
+                                        />
+                                    </View>
+                                </View>
+                            )}
+
+                            <View style={styles.wizardActions}>
+                                {addStep > 1 && (
+                                    <TouchableOpacity
+                                        style={styles.secondaryButton}
+                                        onPress={() => { setError(null); setAddStep(addStep - 1); }}
+                                        disabled={busy}
+                                    >
+                                        <Text style={styles.secondaryButtonText}>{t('Retour', 'Back')}</Text>
+                                    </TouchableOpacity>
+                                )}
+                                {addStep < 3 ? (
+                                    <TouchableOpacity
+                                        style={[styles.primaryButton, styles.wizardNextButton]}
+                                        onPress={() => {
+                                            setError(null);
+                                            if (addStep === 1 && (!selectedFile || !selectedCoverFile || generatingCover)) {
+                                                setError(t('Choisis une vidéo et attends la préparation de son aperçu.', 'Choose a video and wait for its preview to finish.'));
+                                                return;
+                                            }
+                                            if (addStep === 2 && !title.trim()) {
+                                                setError(t('Saisis un titre pour continuer.', 'Enter a title to continue.'));
+                                                return;
+                                            }
+                                            setAddStep(addStep + 1);
+                                        }}
+                                        disabled={busy || generatingCover}
+                                    >
+                                        <Text style={styles.primaryButtonText}>{t('Continuer', 'Continue')}</Text>
+                                        <Feather name="arrow-right" size={16} color="#ffffff" />
+                                    </TouchableOpacity>
+                                ) : (
+                                    <TouchableOpacity
+                                        style={[styles.primaryButton, styles.wizardNextButton]}
+                                        onPress={() => { void handleUpload(); }}
+                                        disabled={busy}
+                                    >
+                                        {busy
+                                            ? <ActivityIndicator color="#ffffff" />
+                                            : <Feather name="check" size={17} color="#ffffff" />}
+                                        <Text style={styles.primaryButtonText}>{busy ? t('Enregistrement…', 'Saving…') : t('Enregistrer la vidéo', 'Save video')}</Text>
+                                    </TouchableOpacity>
+                                )}
                             </View>
                         </View>
-                    ))}
-            </View>
+                    </ScrollView>
+                </View>
+            </Modal>
+
+            <Modal
+                visible={editingVideo !== null}
+                transparent
+                animationType="fade"
+                onRequestClose={() => !busy && setEditingVideo(null)}
+            >
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalCard}>
+                        <View style={styles.modalHeader}>
+                            <View>
+                                <Text style={styles.modalTitle}>{t('Modifier la vidéo', 'Edit video')}</Text>
+                                <Text style={styles.muted}>{t('Mets à jour les informations ci-dessous.', 'Update the details below.')}</Text>
+                            </View>
+                            <TouchableOpacity
+                                style={styles.modalClose}
+                                onPress={() => setEditingVideo(null)}
+                                disabled={busy}
+                                accessibilityLabel={t('Fermer', 'Close')}
+                            >
+                                <Feather name="x" size={20} color="#cbd5e1" />
+                            </TouchableOpacity>
+                        </View>
+                        <Text style={styles.label}>{t('Titre *', 'Title *')}</Text>
+                        <TextInput
+                            style={styles.input}
+                            value={editTitle}
+                            onChangeText={setEditTitle}
+                            maxLength={120}
+                            placeholder={t('Titre de la vidéo', 'Video title')}
+                            placeholderTextColor="#64748b"
+                        />
+                        <Text style={styles.label}>{t('Description', 'Description')}</Text>
+                        <TextInput
+                            style={[styles.input, styles.descriptionInput]}
+                            value={editDescription}
+                            onChangeText={setEditDescription}
+                            multiline
+                            textAlignVertical="top"
+                            placeholder="Description"
+                            placeholderTextColor="#64748b"
+                        />
+                        <Text style={styles.label}>{t('Visibilité', 'Visibility')}</Text>
+                        <View style={styles.visibilityRow}>
+                            {(['public', 'members'] as const).map((value) => (
+                                <TouchableOpacity
+                                    key={value}
+                                    style={[styles.visibilityButton, editVisibility === value && styles.visibilitySelected]}
+                                    onPress={() => setEditVisibility(value)}
+                                >
+                                    <Text style={styles.visibilityText}>
+                                        {value === 'public' ? t('Tout le monde', 'Everyone') : t('Membres VIP', 'VIP members')}
+                                    </Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                        <View style={styles.wizardActions}>
+                            <TouchableOpacity
+                                style={styles.secondaryButton}
+                                onPress={() => setEditingVideo(null)}
+                                disabled={busy}
+                            >
+                                <Text style={styles.secondaryButtonText}>{t('Annuler', 'Cancel')}</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[styles.primaryButton, styles.wizardNextButton]}
+                                onPress={() => { void handleSaveEdit(); }}
+                                disabled={busy}
+                            >
+                                {busy
+                                    ? <ActivityIndicator color="#ffffff" />
+                                    : <Feather name="check" size={17} color="#ffffff" />}
+                                <Text style={styles.primaryButtonText}>{t('Enregistrer', 'Save')}</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </ScrollView>
     );
 };
@@ -647,9 +1102,12 @@ export const VideoAdminScreen: React.FC = () => {
 const styles = StyleSheet.create({
     page: {
         flexGrow: 1,
+        width: '100%',
+        maxWidth: 1120,
+        alignSelf: 'center',
         backgroundColor: '#07090f',
-        padding: 24,
-        gap: 18,
+        padding: 20,
+        gap: 20,
     },
     loginPage: {
         flexGrow: 1,
@@ -680,6 +1138,39 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         flexWrap: 'wrap',
         gap: 12,
+    },
+    headerActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 10,
+    },
+    languageSwitcher: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 3,
+        borderRadius: 11,
+        backgroundColor: '#111827',
+        borderWidth: 1,
+        borderColor: '#334155',
+    },
+    languageOption: {
+        minWidth: 39,
+        minHeight: 34,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 8,
+    },
+    languageOptionActive: {
+        backgroundColor: '#33265b',
+    },
+    languageOptionText: {
+        color: '#94a3b8',
+        fontSize: 11,
+        fontWeight: '700',
+    },
+    languageOptionTextActive: {
+        color: '#ffffff',
     },
     heading: {
         color: '#ffffff',
@@ -715,11 +1206,8 @@ const styles = StyleSheet.create({
     descriptionInput: {
         minHeight: 96,
     },
-    card: {
-        padding: 18,
-        borderRadius: 14,
-        backgroundColor: '#111827',
-        gap: 12,
+    librarySection: {
+        gap: 16,
     },
     primaryButton: {
         minHeight: 44,
@@ -818,42 +1306,356 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         alignItems: 'center',
     },
-    videoRow: {
+    libraryActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+    },
+    addButton: {
+        width: 48,
+        height: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 16,
+        backgroundColor: '#6d5ce8',
+        elevation: 5,
+    },
+    refreshButton: {
+        width: 42,
+        height: 42,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 14,
+        backgroundColor: '#172033',
+        borderWidth: 1,
+        borderColor: '#334155',
+    },
+    videoGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'space-between',
+        rowGap: 14,
+    },
+    videoCard: {
+        width: '48.5%',
+        position: 'relative',
+    },
+    videoCardMenuOpen: {
+        zIndex: 5,
+    },
+    videoCover: {
+        width: '100%',
+        aspectRatio: 0.82,
+        overflow: 'hidden',
+        position: 'relative',
+        borderRadius: 13,
+        backgroundColor: '#0b1220',
+    },
+    uploadPreviewFrame: {
+        width: '100%',
+        height: 280,
+        overflow: 'hidden',
+        alignSelf: 'center',
+        borderRadius: 14,
+        backgroundColor: '#020617',
+        borderWidth: 1,
+        borderColor: '#334155',
+    },
+    selectedFileRow: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 12,
-        paddingVertical: 14,
-        borderTopWidth: 1,
-        borderTopColor: '#263244',
+        gap: 10,
     },
-    videoDetails: {
+    selectedFileName: {
         flex: 1,
-        minWidth: 200,
-        gap: 4,
+        color: '#cbd5e1',
+        fontSize: 12,
     },
-    videoTitle: {
-        color: '#ffffff',
-        fontSize: 15,
+    changeVideoButton: {
+        paddingHorizontal: 10,
+        paddingVertical: 7,
+        borderRadius: 8,
+        backgroundColor: '#211b3c',
+    },
+    changeVideoText: {
+        color: '#c4b5fd',
+        fontSize: 12,
         fontWeight: '700',
+    },
+    videoCoverImage: {
+        flex: 1,
+    },
+    videoCoverFallback: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#17152a',
+    },
+    visibilityPill: {
+        position: 'absolute',
+        top: 9,
+        left: 9,
+        paddingHorizontal: 9,
+        paddingVertical: 5,
+        borderRadius: 999,
+    },
+    publicPill: {
+        backgroundColor: 'rgba(5, 150, 105, 0.92)',
+    },
+    membersPill: {
+        backgroundColor: 'rgba(109, 92, 232, 0.94)',
+    },
+    visibilityPillText: {
+        color: '#ffffff',
+        fontSize: 9,
+        fontWeight: '800',
+        letterSpacing: 0.5,
+    },
+    videoBottomShade: {
+        pointerEvents: 'none',
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height: 96,
+    },
+    videoOverlayTitle: {
+        position: 'absolute',
+        left: 11,
+        right: 10,
+        bottom: 12,
+        color: '#ffffff',
+        fontSize: 14,
+        lineHeight: 18,
+        fontWeight: '800',
     },
     visibilityStatus: {
         color: '#a78bfa',
         fontSize: 12,
         fontWeight: '600',
     },
-    rowActions: {
+    moreActionsButton: {
+        position: 'absolute',
+        top: 9,
+        right: 9,
+        zIndex: 10,
+        width: 36,
+        height: 36,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 18,
+        backgroundColor: 'rgba(2, 6, 23, 0.78)',
+    },
+    videoActionPopover: {
+        position: 'absolute',
+        top: 49,
+        right: 8,
+        zIndex: 20,
+        width: 156,
+        overflow: 'hidden',
+        padding: 5,
+        borderRadius: 12,
+        backgroundColor: '#111827',
+        borderWidth: 1,
+        borderColor: '#475569',
+        elevation: 8,
+    },
+    videoActionItem: {
+        minHeight: 40,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        paddingHorizontal: 10,
+        borderRadius: 8,
+    },
+    videoActionText: {
+        color: '#e2e8f0',
+        fontSize: 13,
+        fontWeight: '600',
+    },
+    videoActionDelete: {
+        backgroundColor: 'rgba(127, 29, 29, 0.28)',
+    },
+    videoActionDeleteText: {
+        color: '#fecaca',
+    },
+    playPreviewButton: {
+        position: 'absolute',
+        top: '50%',
+        left: '50%',
+        width: 52,
+        height: 52,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginTop: -26,
+        marginLeft: -26,
+        borderRadius: 26,
+        backgroundColor: 'rgba(109, 92, 232, 0.9)',
+        borderWidth: 1,
+        borderColor: 'rgba(255,255,255,0.65)',
+    },
+    emptyState: {
+        minHeight: 190,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        padding: 24,
+        borderWidth: 1,
+        borderStyle: 'dashed',
+        borderColor: '#334155',
+        borderRadius: 16,
+        backgroundColor: '#0b1220',
+    },
+    emptyIcon: {
+        width: 56,
+        height: 56,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 18,
+        backgroundColor: '#211b3c',
+        marginBottom: 4,
+    },
+    emptyTitle: {
+        color: '#ffffff',
+        fontSize: 16,
+        fontWeight: '700',
+    },
+    modalOverlay: {
+        flex: 1,
+        justifyContent: 'center',
+        backgroundColor: 'rgba(2, 6, 23, 0.82)',
+        padding: 16,
+    },
+    modalScrollContent: {
+        flexGrow: 1,
+        justifyContent: 'center',
+        paddingVertical: 16,
+    },
+    modalCard: {
+        width: '100%',
+        maxWidth: 560,
+        alignSelf: 'center',
+        padding: 22,
+        borderRadius: 20,
+        backgroundColor: '#111827',
+        borderWidth: 1,
+        borderColor: '#334155',
+        gap: 12,
+    },
+    previewModalCard: {
+        width: '100%',
+        maxWidth: 740,
+        alignSelf: 'center',
+        padding: 20,
+        borderRadius: 20,
+        backgroundColor: '#111827',
+        borderWidth: 1,
+        borderColor: '#334155',
+        gap: 10,
+    },
+    previewFallback: {
+        width: '100%',
+        aspectRatio: 0.7,
+        maxHeight: 520,
+    },
+    modalHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+    },
+    modalTitle: {
+        color: '#ffffff',
+        fontSize: 20,
+        fontWeight: '800',
+    },
+    modalClose: {
+        width: 38,
+        height: 38,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 12,
+        backgroundColor: '#1e293b',
+    },
+    stepsRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        marginVertical: 6,
+    },
+    stepDot: {
+        width: 34,
+        height: 34,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 17,
+        backgroundColor: '#263244',
+    },
+    stepDotActive: {
+        backgroundColor: '#6d5ce8',
+    },
+    stepDotText: {
+        color: '#ffffff',
+        fontSize: 13,
+        fontWeight: '800',
+    },
+    wizardContent: {
+        gap: 12,
+        paddingVertical: 5,
+    },
+    wizardHeading: {
+        color: '#f8fafc',
+        fontSize: 17,
+        fontWeight: '700',
+    },
+    filePicker: {
+        minHeight: 170,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        padding: 18,
+        borderWidth: 1,
+        borderStyle: 'dashed',
+        borderColor: '#7c6ad5',
+        borderRadius: 15,
+        backgroundColor: '#17152a',
+    },
+    filePickerTitle: {
+        color: '#ffffff',
+        fontSize: 14,
+        fontWeight: '700',
+        textAlign: 'center',
+    },
+    reviewPreview: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        padding: 14,
+        borderRadius: 12,
+        backgroundColor: '#0d2923',
+    },
+    reviewPreviewText: {
+        color: '#a7f3d0',
+        fontSize: 13,
+        fontWeight: '700',
+    },
+    reviewTitle: {
+        color: '#ffffff',
+        fontSize: 18,
+        fontWeight: '800',
+    },
+    wizardActions: {
+        flexDirection: 'row',
+        justifyContent: 'flex-end',
+        alignItems: 'center',
+        gap: 10,
+        marginTop: 8,
+    },
+    wizardNextButton: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
-    },
-    deleteButton: {
-        width: 40,
-        height: 40,
-        borderRadius: 9,
-        backgroundColor: '#7f1d1d',
-        alignItems: 'center',
-        justifyContent: 'center',
+        minWidth: 150,
+        marginTop: 0,
     },
 });
