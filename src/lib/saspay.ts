@@ -20,6 +20,12 @@ export interface SasPayHostedCheckoutResult {
     error?: string;
 }
 
+export interface PaymentCountry {
+    isoCode: string;
+    name: string;
+    currency: string;
+}
+
 export interface SasPayStatusResult {
     success: boolean;
     status?: 'completed' | 'pending' | 'failed' | 'cancelled';
@@ -93,6 +99,7 @@ export async function initiateSasPayPayment(params: {
 /** Creates a hosted SasPay session for payment methods outside the phone-push form. */
 export async function createSasPayHostedCheckout(params: {
     orderId: string;
+    country: string;
     customerName: string;
     customerEmail: string;
 }): Promise<SasPayHostedCheckoutResult> {
@@ -110,6 +117,37 @@ export async function createSasPayHostedCheckout(params: {
         sessionId: data.sessionId,
         checkoutUrl: typeof data.checkoutUrl === 'string' ? data.checkoutUrl : null,
     };
+}
+
+export async function getAvailablePaymentCountries(): Promise<{
+    success: boolean;
+    countries: PaymentCountry[];
+    error?: string;
+}> {
+    const { data, error } = await callEdgeFunction({ action: 'list-countries' });
+    if (error) return { success: false, countries: [], error };
+    if (!Array.isArray(data?.countries)) {
+        return { success: false, countries: [], error: 'La liste des pays reçue est invalide.' };
+    }
+
+    const countries: PaymentCountry[] = [];
+    for (const country of data.countries) {
+        if (typeof country !== 'object' || country === null || Array.isArray(country)) {
+            return { success: false, countries: [], error: 'La liste des pays reçue est invalide.' };
+        }
+        const record: Record<string, unknown> = country;
+        if (
+            typeof record.isoCode !== 'string'
+            || typeof record.name !== 'string'
+            || typeof record.currency !== 'string'
+        ) return { success: false, countries: [], error: 'La liste des pays reçue est invalide.' };
+        countries.push({
+            isoCode: record.isoCode,
+            name: record.name,
+            currency: record.currency,
+        });
+    }
+    return { success: true, countries };
 }
 
 /** Vérifie le paiement auprès de SasPay ; renvoie le code d'accès VIP une fois payé. */

@@ -18,6 +18,7 @@
       }
     },
     "web": {
+      "name": "Jojo",
       "bundler": "metro"
     },
     "plugins": [

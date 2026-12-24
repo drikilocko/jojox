@@ -16,7 +16,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import { LocalizedText as Text, useLanguage, translateText } from '../context/LanguageContext';
 import { useVip } from '../context/VipContext';
-import { checkSasPayPaymentStatus, createSasPayHostedCheckout, initiateSasPayPayment } from '../lib/saspay';
+import {
+    checkSasPayPaymentStatus,
+    createSasPayHostedCheckout,
+    getAvailablePaymentCountries,
+    initiateSasPayPayment,
+    type PaymentCountry,
+} from '../lib/saspay';
 import {
     clearPendingSasPayPayment,
     getPendingSasPayPayment,
@@ -33,6 +39,7 @@ interface CountryConfig {
     name: string;
     flag: string;
     dialCode: string;
+    currency?: string;
     phonePlaceholder: string;
     minDigits: number;
     maxDigits: number;
@@ -110,6 +117,24 @@ const COUNTRIES: CountryConfig[] = [
 const normalizeCountrySearch = (value: string): string =>
     value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
+const flagFromIsoCode = (isoCode: string): string =>
+    String.fromCodePoint(...Array.from(isoCode.toUpperCase()).map((letter) => 127397 + letter.charCodeAt(0)));
+
+const toCountryConfig = (country: PaymentCountry): CountryConfig => {
+    const directCountry = COUNTRIES.find((item) => item.id === country.isoCode);
+    if (directCountry) return { ...directCountry, name: country.name };
+    return {
+        id: country.isoCode,
+        name: country.name,
+        flag: flagFromIsoCode(country.isoCode),
+        dialCode: '',
+        phonePlaceholder: '',
+        minDigits: 0,
+        maxDigits: 0,
+        operators: [],
+    };
+};
+
 export const QuickPaymentScreen: React.FC = () => {
     const { navigateTo } = useVip();
     const { language } = useLanguage();
@@ -128,6 +153,8 @@ export const QuickPaymentScreen: React.FC = () => {
     const [showOtherMethods, setShowOtherMethods] = useState(false);
     const [countryPickerVisible, setCountryPickerVisible] = useState(false);
     const [countrySearch, setCountrySearch] = useState('');
+    const [availableCountries, setAvailableCountries] = useState<CountryConfig[]>(COUNTRIES);
+    const [countryListLoading, setCountryListLoading] = useState(true);
 
     const [loading, setLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -146,10 +173,11 @@ export const QuickPaymentScreen: React.FC = () => {
     const verificationInProgress = useRef(false);
     const paymentStartInProgress = useRef(false);
 
-    const currentCountry = COUNTRIES.find((country) => country.id === selectedCountryId) || COUNTRIES[0];
+    const currentCountry = availableCountries.find((country) => country.id === selectedCountryId)
+        || COUNTRIES[0];
     const selectedOperator = currentCountry.operators.find((operator) => operator.key === selectedOperatorKey);
     const normalizedCountrySearch = normalizeCountrySearch(countrySearch.trim());
-    const filteredCountries = COUNTRIES.filter((country) => [
+    const filteredCountries = availableCountries.filter((country) => [
         country.name,
         translateText(country.name, language),
         country.id,
@@ -177,9 +205,38 @@ export const QuickPaymentScreen: React.FC = () => {
         };
     }, []);
 
+    useEffect(() => {
+        let mounted = true;
+        getAvailablePaymentCountries()
+            .then((result) => {
+                if (!mounted) return;
+                if (!result.success) {
+                    setErrorMessage(result.error || 'Impossible de charger la liste des pays.');
+                    return;
+                }
+                const countries = result.countries.map(toCountryConfig);
+                const mobileMoneyCountries = COUNTRIES.filter(
+                    (country) => !countries.some((available) => available.id === country.id)
+                );
+                setAvailableCountries([...countries, ...mobileMoneyCountries]);
+            })
+            .catch((countryError: unknown) => {
+                console.error('Unable to load payment countries.', countryError);
+                if (mounted) setErrorMessage('Impossible de charger la liste des pays.');
+            })
+            .finally(() => {
+                if (mounted) setCountryListLoading(false);
+            });
+
+        return () => {
+            mounted = false;
+        };
+    }, []);
+
     const handleSelectCountry = (country: CountryConfig) => {
         setSelectedCountryId(country.id);
         if (country.operators.length > 0) setSelectedOperatorKey(country.operators[0].key);
+        setShowOtherMethods(country.operators.length === 0);
         setPhone('');
         setOtp('');
         setErrorMessage(null);
@@ -375,6 +432,7 @@ export const QuickPaymentScreen: React.FC = () => {
 
             const result = await createSasPayHostedCheckout({
                 orderId,
+                country: selectedCountryId,
                 customerName: normalizedName,
                 customerEmail: normalizedEmail,
             });
@@ -506,79 +564,116 @@ export const QuickPaymentScreen: React.FC = () => {
                             <Text style={styles.countryDropdownName}>
                                 {translateText(currentCountry.name, language)}
                             </Text>
-                            <Text style={styles.countryDialCode}>{currentCountry.dialCode}</Text>
+                            <Text style={styles.countryDialCode}>
+                                {currentCountry.dialCode || `${currentCountry.currency || 'XOF'} · ${currentCountry.id}`}
+                            </Text>
                         </View>
                         <Feather name="chevron-down" size={18} color="#c4b5fd" />
                     </TouchableOpacity>
 
-                    <Text style={[styles.sectionTitle, { marginTop: 18 }]}>
-                        {translateText('2. Choisissez votre opérateur Mobile Money', language)} ({translateText(currentCountry.name, language)})
-                    </Text>
-                    <View style={styles.operatorsGrid}>
-                        {currentCountry.operators.map((operator) => {
-                            const isSelected = operator.key === selectedOperatorKey;
-                            return (
-                                <TouchableOpacity
-                                    key={operator.key}
-                                    style={[styles.operatorCard, isSelected && styles.operatorCardActive]}
-                                    onPress={() => setSelectedOperatorKey(operator.key)}
-                                    activeOpacity={0.8}
-                                >
-                                    <View style={[styles.operatorBadge, { backgroundColor: operator.color }]}>
-                                        <Text style={[styles.operatorBadgeText, { color: operator.textColor || '#fff' }]}>
-                                            {operator.short}
-                                        </Text>
-                                    </View>
-                                    <Text style={[styles.operatorName, isSelected && styles.operatorNameActive]}>
-                                        {operator.name}
-                                    </Text>
-                                    {isSelected && (
-                                        <View style={styles.operatorCheckCircle}>
-                                            <Feather name="check" size={11} color="#ffffff" />
-                                        </View>
-                                    )}
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </View>
-
-                    <View style={styles.formContainer}>
-                        <Text style={styles.fieldLabel}>
-                            {language === 'en' ? 'Your phone number' : 'Votre numéro de téléphone'} {selectedOperator?.name || 'Mobile'}
-                        </Text>
-                        <View style={styles.inputBox}>
-                            <Text style={styles.prefixText}>{currentCountry.dialCode}</Text>
-                            <TextInput
-                                style={styles.fieldInput}
-                                placeholder={currentCountry.phonePlaceholder}
-                                placeholderTextColor="#64748b"
-                                keyboardType="phone-pad"
-                                value={phone}
-                                onChangeText={setPhone}
-                                maxLength={14}
-                            />
+                    {currentCountry.operators.length > 0 ? (
+                        <View style={styles.paymentChoiceRow}>
+                            <TouchableOpacity
+                                style={[styles.paymentChoice, !showOtherMethods && styles.paymentChoiceActive]}
+                                onPress={() => setShowOtherMethods(false)}
+                                activeOpacity={0.8}
+                            >
+                                <Feather name="smartphone" size={16} color={!showOtherMethods ? '#c4b5fd' : '#94a3b8'} />
+                                <Text style={[styles.paymentChoiceText, !showOtherMethods && styles.paymentChoiceTextActive]}>
+                                    Mobile Money
+                                </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[styles.paymentChoice, showOtherMethods && styles.paymentChoiceActive]}
+                                onPress={() => setShowOtherMethods(true)}
+                                activeOpacity={0.8}
+                            >
+                                <Feather name="credit-card" size={16} color={showOtherMethods ? '#c4b5fd' : '#94a3b8'} />
+                                <Text style={[styles.paymentChoiceText, showOtherMethods && styles.paymentChoiceTextActive]}>
+                                    {language === 'en' ? 'Other methods' : 'Autres moyens'}
+                                </Text>
+                            </TouchableOpacity>
                         </View>
-                        {selectedOperator?.otpHint && (
-                            <>
-                                <Text style={[styles.fieldLabel, { marginTop: 14 }]}>Code de paiement Orange Money</Text>
+                    ) : (
+                        <Text style={styles.helpText}>
+                            {language === 'en'
+                                ? 'Payment options and required details are shown after selecting this country.'
+                                : 'Les moyens de paiement et les informations nécessaires seront proposés selon ce pays.'}
+                        </Text>
+                    )}
+
+                    {!showOtherMethods && currentCountry.operators.length > 0 && (
+                        <>
+                            <Text style={[styles.sectionTitle, { marginTop: 18 }]}>
+                                {translateText('2. Choisissez votre opérateur Mobile Money', language)} ({translateText(currentCountry.name, language)})
+                            </Text>
+                            <View style={styles.operatorsGrid}>
+                                {currentCountry.operators.map((operator) => {
+                                    const isSelected = operator.key === selectedOperatorKey;
+                                    return (
+                                        <TouchableOpacity
+                                            key={operator.key}
+                                            style={[styles.operatorCard, isSelected && styles.operatorCardActive]}
+                                            onPress={() => setSelectedOperatorKey(operator.key)}
+                                            activeOpacity={0.8}
+                                        >
+                                            <View style={[styles.operatorBadge, { backgroundColor: operator.color }]}>
+                                                <Text style={[styles.operatorBadgeText, { color: operator.textColor || '#fff' }]}>
+                                                    {operator.short}
+                                                </Text>
+                                            </View>
+                                            <Text style={[styles.operatorName, isSelected && styles.operatorNameActive]}>
+                                                {operator.name}
+                                            </Text>
+                                            {isSelected && (
+                                                <View style={styles.operatorCheckCircle}>
+                                                    <Feather name="check" size={11} color="#ffffff" />
+                                                </View>
+                                            )}
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+
+                            <View style={styles.formContainer}>
+                                <Text style={styles.fieldLabel}>
+                                    {language === 'en' ? 'Your phone number' : 'Votre numéro de téléphone'} {selectedOperator?.name || 'Mobile'}
+                                </Text>
                                 <View style={styles.inputBox}>
+                                    <Text style={styles.prefixText}>{currentCountry.dialCode}</Text>
                                     <TextInput
                                         style={styles.fieldInput}
-                                        placeholder="Ex : 123456"
+                                        placeholder={currentCountry.phonePlaceholder}
                                         placeholderTextColor="#64748b"
-                                        keyboardType="number-pad"
-                                        value={otp}
-                                        onChangeText={setOtp}
-                                        maxLength={8}
+                                        keyboardType="phone-pad"
+                                        value={phone}
+                                        onChangeText={setPhone}
+                                        maxLength={14}
                                     />
                                 </View>
-                                <Text style={styles.helpText}>{selectedOperator.otpHint}</Text>
-                            </>
-                        )}
-                        <Text style={styles.helpText}>
-                            Une demande de paiement sera envoyée sur votre mobile. L’accès sera ouvert uniquement après confirmation du paiement.
-                        </Text>
-                    </View>
+                                {selectedOperator?.otpHint && (
+                                    <>
+                                        <Text style={[styles.fieldLabel, { marginTop: 14 }]}>Code de paiement Orange Money</Text>
+                                        <View style={styles.inputBox}>
+                                            <TextInput
+                                                style={styles.fieldInput}
+                                                placeholder="Ex : 123456"
+                                                placeholderTextColor="#64748b"
+                                                keyboardType="number-pad"
+                                                value={otp}
+                                                onChangeText={setOtp}
+                                                maxLength={8}
+                                            />
+                                        </View>
+                                        <Text style={styles.helpText}>{selectedOperator.otpHint}</Text>
+                                    </>
+                                )}
+                                <Text style={styles.helpText}>
+                                    Une demande de paiement sera envoyée sur votre mobile. L’accès sera ouvert uniquement après confirmation du paiement.
+                                </Text>
+                            </View>
+                        </>
+                    )}
                 </View>
 
                 {errorMessage && (
@@ -588,55 +683,37 @@ export const QuickPaymentScreen: React.FC = () => {
                     </View>
                 )}
 
-                {/* Bouton de confirmation de paiement */}
-                <TouchableOpacity
-                    style={styles.payButton}
-                    activeOpacity={0.85}
-                    onPress={handlePayment}
-                    disabled={loading}
-                >
-                    <LinearGradient
-                        colors={['#8b5cf6', '#6366f1']}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 0 }}
-                        style={styles.payGradient}
+                {!showOtherMethods && currentCountry.operators.length > 0 && (
+                    <TouchableOpacity
+                        style={styles.payButton}
+                        activeOpacity={0.85}
+                        onPress={handlePayment}
+                        disabled={loading}
                     >
-                        {loading ? (
-                            <View style={styles.loadingRow}>
-                                <ActivityIndicator size="small" color="#ffffff" />
-                                <Text style={styles.payButtonText}>Envoi de la demande...</Text>
-                            </View>
-                        ) : (
-                            <>
-                                <Text style={styles.payButtonText}>
-                                    {language === 'en'
-                                        ? `Pay $50 (≈ ${priceFCFA.toLocaleString(numberLocale)} CFA francs)`
-                                        : `Payer 50 $ (≈ ${priceFCFA.toLocaleString(numberLocale)} FCFA)`}
-                                </Text>
-                                <Feather name="check-circle" size={20} color="#ffffff" />
-                            </>
-                        )}
-                    </LinearGradient>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                            style={[styles.directAccessButton, { marginTop: 12 }]}
-                            activeOpacity={0.85}
-                            onPress={() => setShowOtherMethods((visible) => !visible)}
+                        <LinearGradient
+                            colors={['#8b5cf6', '#6366f1']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 0 }}
+                            style={styles.payGradient}
                         >
-                            <LinearGradient
-                                colors={['#0f766e', '#0891b2']}
-                                style={styles.directAccessGradient}
-                            >
-                                <Feather name="credit-card" size={16} color="#ffffff" />
-                                <Text style={styles.directAccessText}>
-                                    {language === 'en'
-                                        ? 'Other methods: cards, bank transfers and more'
-                                        : 'Autres moyens : cartes, virements et autres'}
-                                </Text>
-                                <Feather name={showOtherMethods ? 'chevron-up' : 'chevron-down'} size={16} color="#ffffff" />
-                            </LinearGradient>
-                        </TouchableOpacity>
+                            {loading ? (
+                                <View style={styles.loadingRow}>
+                                    <ActivityIndicator size="small" color="#ffffff" />
+                                    <Text style={styles.payButtonText}>Envoi de la demande...</Text>
+                                </View>
+                            ) : (
+                                <>
+                                    <Text style={styles.payButtonText}>
+                                        {language === 'en'
+                                            ? `Pay $50 (≈ ${priceFCFA.toLocaleString(numberLocale)} CFA francs)`
+                                            : `Payer 50 $ (≈ ${priceFCFA.toLocaleString(numberLocale)} FCFA)`}
+                                    </Text>
+                                    <Feather name="check-circle" size={20} color="#ffffff" />
+                                </>
+                            )}
+                        </LinearGradient>
+                    </TouchableOpacity>
+                )}
 
                         {showOtherMethods && (
                             <View style={[styles.formContainer, { marginTop: 10 }]}>
@@ -752,41 +829,52 @@ export const QuickPaymentScreen: React.FC = () => {
                             )}
                         </View>
 
-                        <ScrollView
-                            style={styles.countryOptionsList}
-                            keyboardShouldPersistTaps="handled"
-                            showsVerticalScrollIndicator={false}
-                        >
-                            {filteredCountries.map((country) => {
-                                const isSelected = country.id === selectedCountryId;
-                                return (
-                                    <TouchableOpacity
-                                        key={country.id}
-                                        style={[styles.countryOption, isSelected && styles.countryOptionActive]}
-                                        onPress={() => {
-                                            handleSelectCountry(country);
-                                            setCountryPickerVisible(false);
-                                            setCountrySearch('');
-                                        }}
-                                        activeOpacity={0.8}
-                                    >
-                                        <Text style={styles.countryOptionFlag}>{country.flag}</Text>
-                                        <View style={styles.countryOptionText}>
-                                            <Text style={styles.countryOptionName}>
-                                                {translateText(country.name, language)}
-                                            </Text>
-                                            <Text style={styles.countryOptionDial}>{country.dialCode}</Text>
-                                        </View>
-                                        {isSelected && <Feather name="check-circle" size={18} color="#a78bfa" />}
-                                    </TouchableOpacity>
-                                );
-                            })}
-                            {filteredCountries.length === 0 && (
-                                <Text style={styles.countryNoResults}>
-                                    {language === 'en' ? 'No country found.' : 'Aucun pays trouvé.'}
+                        {countryListLoading ? (
+                            <View style={styles.countryLoading}>
+                                <ActivityIndicator size="small" color="#a78bfa" />
+                                <Text style={styles.countryPickerSubtitle}>
+                                    {language === 'en' ? 'Loading countries...' : 'Chargement des pays...'}
                                 </Text>
-                            )}
-                        </ScrollView>
+                            </View>
+                        ) : (
+                            <ScrollView
+                                style={styles.countryOptionsList}
+                                keyboardShouldPersistTaps="handled"
+                                showsVerticalScrollIndicator={false}
+                            >
+                                {filteredCountries.map((country) => {
+                                    const isSelected = country.id === selectedCountryId;
+                                    return (
+                                        <TouchableOpacity
+                                            key={country.id}
+                                            style={[styles.countryOption, isSelected && styles.countryOptionActive]}
+                                            onPress={() => {
+                                                handleSelectCountry(country);
+                                                setCountryPickerVisible(false);
+                                                setCountrySearch('');
+                                            }}
+                                            activeOpacity={0.8}
+                                        >
+                                            <Text style={styles.countryOptionFlag}>{country.flag}</Text>
+                                            <View style={styles.countryOptionText}>
+                                                <Text style={styles.countryOptionName}>
+                                                    {translateText(country.name, language)}
+                                                </Text>
+                                                <Text style={styles.countryOptionDial}>
+                                                    {country.dialCode || `${country.currency || 'XOF'} · ${country.id}`}
+                                                </Text>
+                                            </View>
+                                            {isSelected && <Feather name="check-circle" size={18} color="#a78bfa" />}
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                                {filteredCountries.length === 0 && (
+                                    <Text style={styles.countryNoResults}>
+                                        {language === 'en' ? 'No country found.' : 'Aucun pays trouvé.'}
+                                    </Text>
+                                )}
+                            </ScrollView>
+                        )}
                     </View>
                 </View>
             </Modal>
@@ -1096,6 +1184,36 @@ const styles = StyleSheet.create({
         color: '#94a3b8',
         fontSize: 12,
     },
+    paymentChoiceRow: {
+        flexDirection: 'row',
+        gap: 10,
+        marginTop: 14,
+    },
+    paymentChoice: {
+        flex: 1,
+        minHeight: 46,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        paddingHorizontal: 10,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.1)',
+        backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    },
+    paymentChoiceActive: {
+        borderColor: 'rgba(167, 139, 250, 0.55)',
+        backgroundColor: 'rgba(139, 92, 246, 0.18)',
+    },
+    paymentChoiceText: {
+        color: '#94a3b8',
+        fontSize: 13,
+        fontWeight: '600',
+    },
+    paymentChoiceTextActive: {
+        color: '#ffffff',
+    },
     countryPickerOverlay: {
         flex: 1,
         alignItems: 'center',
@@ -1157,6 +1275,12 @@ const styles = StyleSheet.create({
     },
     countryOptionsList: {
         maxHeight: 420,
+    },
+    countryLoading: {
+        minHeight: 110,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 12,
     },
     countryOption: {
         flexDirection: 'row',
