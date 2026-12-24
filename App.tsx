@@ -1,5 +1,5 @@
 import React from 'react';
-import { SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, SafeAreaView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import {
     Montserrat_400Regular,
@@ -63,7 +63,15 @@ export default function App() {
     }
 
     if (!fontsLoaded) {
-        return null;
+        return (
+            <View style={styles.loadingScreen}>
+                <View style={styles.loadingMark}>
+                    <Text style={styles.loadingMarkText}>J</Text>
+                </View>
+                <ActivityIndicator size="small" color="#c4b5fd" />
+                <Text style={styles.loadingText}>Jojo</Text>
+            </View>
+        );
     }
 
     return (
@@ -79,6 +87,34 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+    loadingScreen: {
+        flex: 1,
+        minHeight: '100%',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 14,
+        backgroundColor: '#07090f',
+    },
+    loadingMark: {
+        width: 58,
+        height: 58,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 19,
+        backgroundColor: '#211b3c',
+        borderWidth: 1,
+        borderColor: 'rgba(196, 181, 253, 0.3)',
+    },
+    loadingMarkText: {
+        color: '#c4b5fd',
+        fontSize: 30,
+        fontWeight: '800',
+    },
+    loadingText: {
+        color: '#94a3b8',
+        fontSize: 14,
+        fontWeight: '600',
+    },
     safeArea: {
         flex: 1,
         backgroundColor: '#07090f',
