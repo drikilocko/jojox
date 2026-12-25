@@ -15,6 +15,7 @@ import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useVip } from '../context/VipContext';
 import { useLanguage } from '../context/LanguageContext';
+import { AdminDashboard } from '../components/AdminDashboard';
 import { supabase, supabasePublishableKey, supabaseUrl } from '../lib/supabase';
 
 type VideoVisibility = 'public' | 'members';
@@ -623,6 +624,8 @@ export const VideoAdminScreen: React.FC = () => {
             </View>
 
             {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+
+            <AdminDashboard language={language} />
 
             <View style={styles.librarySection}>
                 <View style={styles.listHeader}>
