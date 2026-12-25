@@ -6,7 +6,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "saspay:key": "powershell -ExecutionPolicy Bypass -File scripts/set-saspay-key.ps1"
+    "saspay:key": "powershell -ExecutionPolicy Bypass -File scripts/set-saspay-key.ps1",
+    "video:compress": "node scripts/compress-video.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/montserrat": "^0.4.2",

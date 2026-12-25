@@ -156,7 +156,7 @@ function createBlurredVideoCover(source: File): Promise<File> {
                 }
                 context.drawImage(video, 0, 0, canvas.width, canvas.height);
                 context.filter = 'none';
-                canvas.toBlob((blob) => {
+                const finish = (blob: Blob | null) => {
                     if (!blob) {
                         fail('Impossible de créer la couverture floutée.');
                         return;
@@ -165,8 +165,18 @@ function createBlurredVideoCover(source: File): Promise<File> {
                     if (settled) return;
                     settled = true;
                     cleanup();
-                    resolve(new File([blob], 'cover.jpg', { type: 'image/jpeg' }));
-                }, 'image/jpeg', 0.82);
+                    const webp = blob.type === 'image/webp';
+                    resolve(new File([blob], webp ? 'cover.webp' : 'cover.jpg', { type: webp ? 'image/webp' : 'image/jpeg' }));
+                };
+                // WebP is about 30 % lighter than JPEG at the same quality; browsers that
+                // cannot encode WebP return another format, so those fall back to JPEG.
+                canvas.toBlob((blob) => {
+                    if (blob && blob.type === 'image/webp') {
+                        finish(blob);
+                    } else {
+                        canvas.toBlob(finish, 'image/jpeg', 0.82);
+                    }
+                }, 'image/webp', 0.8);
             } catch (error: unknown) {
                 fail(errorText(error));
             }
@@ -454,7 +464,7 @@ export const VideoAdminScreen: React.FC = () => {
         setUploadProgress({ transferredBytes: 0, totalBytes });
         const safeName = selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100) || 'video';
         const objectPath = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}/${safeName}`;
-        const coverPath = `${objectPath}.cover.jpg`;
+        const coverPath = `${objectPath}.cover.${selectedCoverFile.type === 'image/webp' ? 'webp' : 'jpg'}`;
         const uploadedPaths: string[] = [];
         let metadataSaved = false;
 
