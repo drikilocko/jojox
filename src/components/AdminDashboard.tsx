@@ -167,8 +167,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
         },
     ] : [];
 
-    const codesTotal = stats ? stats.codesUsed + stats.codesUnused : 0;
-    const codesRatio = stats && codesTotal > 0 ? stats.codesUsed / codesTotal : 0;
     const recent = stats ? stats.recentPayments.slice(0, RECENT_ROWS) : [];
 
     const panel = [styles.panel, { padding: sz.pad, gap: sz.gap }];
@@ -302,17 +300,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                                 )}
                             </View>
                         )}
-                        <View style={styles.codes}>
-                            <View style={styles.codesHead}>
-                                <Text style={[styles.codesLabel, { fontSize: sz.label }]} numberOfLines={1}>{t('Codes manuels', 'Manual codes')}</Text>
-                                <Text style={[styles.codesValue, { fontSize: sz.label }]} numberOfLines={1}>
-                                    {stats.codesUsed}/{codesTotal} {t('utilisés', 'used')}
-                                </Text>
-                            </View>
-                            <View style={styles.track}>
-                                <View style={[styles.trackFill, { width: `${Math.round(codesRatio * 100)}%` }]} />
-                            </View>
-                        </View>
                     </View>
                 </View>
             )}
@@ -571,35 +558,11 @@ const styles = StyleSheet.create({
     tileDetail: {
         color: '#cbd5e1',
     },
-    codes: {
-        gap: 6,
-    },
     codesHead: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
         gap: 6,
-    },
-    codesLabel: {
-        flexShrink: 1,
-        color: '#e2e8f0',
-        fontWeight: '700',
-    },
-    codesValue: {
-        color: '#ffffff',
-        fontWeight: '700',
-        fontVariant: ['tabular-nums'],
-    },
-    track: {
-        height: 5,
-        borderRadius: 3,
-        backgroundColor: 'rgba(148, 163, 184, 0.22)',
-        overflow: 'hidden',
-    },
-    trackFill: {
-        height: '100%',
-        borderRadius: 3,
-        backgroundColor: '#a78bfa',
     },
     unitPrice: {
         flexShrink: 1,
