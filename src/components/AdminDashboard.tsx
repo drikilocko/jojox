@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
 
@@ -27,257 +28,726 @@ interface VipStats {
 
 interface AdminDashboardProps {
     language: 'fr' | 'en';
+    /** Shows sample figures instead of calling Supabase (local demo only). */
+    demo?: boolean;
 }
 
-const formatXof = (amount: number, language: 'fr' | 'en') =>
-    `${new Intl.NumberFormat(language === 'en' ? 'en-US' : 'fr-FR').format(amount)} FCFA`;
+const DAY = 24 * 60 * 60 * 1000;
+/** Latest payments shown in the right-hand section. */
+const RECENT_ROWS = 3;
 
-const formatDate = (value: string | null, language: 'fr' | 'en') =>
+const demoStats = (): VipStats => {
+    const now = Date.now();
+    const payments = [0.2, 0.9, 1.5, 2.4, 3.1, 5.6, 8.2, 12.5, 21, 33].map((daysAgo, index) => {
+        const paidAt = now - daysAgo * DAY;
+        const expiresAt = paidAt + 30 * DAY;
+        return {
+            orderId: `PASS-DEMO-${index}`,
+            paidAt: new Date(paidAt).toISOString(),
+            expiresAt: new Date(expiresAt).toISOString(),
+            active: expiresAt > now,
+        };
+    });
+    return {
+        priceXof: 30500,
+        activeSubscribers: 12,
+        activePaid: 9,
+        activeCodes: 3,
+        paidTotal: 14,
+        paidThisMonth: 8,
+        paidLast7Days: 6,
+        revenueTotalXof: 14 * 30500,
+        revenueThisMonthXof: 8 * 30500,
+        codesUnused: 4,
+        codesUsed: 3,
+        recentPayments: payments,
+    };
+};
+
+/** Same rate as the payment screen: the 30,500 FCFA pass is shown as $50. */
+const XOF_PER_USD = 610;
+
+/** Amounts are stored in FCFA; English shows them in USD, French in FCFA. `short` uses compact notation (244 k). */
+const formatMoney = (amountXof: number, language: 'fr' | 'en', short = false) => {
+    if (language === 'en') {
+        return new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency: 'USD',
+            notation: short ? 'compact' : 'standard',
+            minimumFractionDigits: 0,
+            maximumFractionDigits: short ? 1 : 2,
+        }).format(amountXof / XOF_PER_USD);
+    }
+    const value = new Intl.NumberFormat('fr-FR', {
+        notation: short ? 'compact' : 'standard',
+        maximumFractionDigits: 1,
+    }).format(amountXof);
+    return `${value} FCFA`;
+};
+
+const formatDay = (value: string | null, language: 'fr' | 'en') =>
     value
-        ? new Date(value).toLocaleDateString(language === 'en' ? 'en-GB' : 'fr-FR', {
-            day: '2-digit',
-            month: 'short',
-            hour: '2-digit',
-            minute: '2-digit',
-        })
+        ? new Date(value).toLocaleDateString(language === 'en' ? 'en-GB' : 'fr-FR', { day: '2-digit', month: 'short' })
         : '—';
 
-export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language }) => {
+const formatTime = (value: string, language: 'fr' | 'en') =>
+    new Date(value).toLocaleTimeString(language === 'en' ? 'en-GB' : 'fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+type IconName = React.ComponentProps<typeof Feather>['name'];
+
+/** Sizes for the always-landscape layout: the two sections stay side by side and shrink on small screens. */
+const sizing = (width: number) => {
+    if (width < 480) return { pad: 8, gap: 6, hero: 24, value: 14, label: 8, text: 10, title: 13, icon: 10, short: true };
+    if (width < 820) return { pad: 12, gap: 9, hero: 38, value: 18, label: 9.5, text: 12, title: 16, icon: 12, short: true };
+    return { pad: 18, gap: 12, hero: 60, value: 24, label: 11, text: 13.5, title: 20, icon: 14, short: false };
+};
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo = false }) => {
     const t = (fr: string, en: string) => (language === 'en' ? en : fr);
     const [stats, setStats] = useState<VipStats | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+    const { width } = useWindowDimensions();
+    const sz = sizing(width);
+    // The right-hand panel's own width decides how dense it gets.
+    const [panelWidth, setPanelWidth] = useState(400);
+    const narrow = panelWidth < 420;
+    const tiny = panelWidth < 260;
+    const [showAll, setShowAll] = useState(false);
+    const [selected, setSelected] = useState<RecentPayment | null>(null);
 
     const load = useCallback(async () => {
         setLoading(true);
         setError(null);
-        const { data, error: rpcError } = await supabase.rpc('vip_admin_stats');
-        if (rpcError) {
-            setError(rpcError.code === 'PGRST202'
-                ? t('Le tableau de bord n’est pas encore installé : exécute supabase/admin-dashboard.sql.', 'The dashboard is not installed yet: run supabase/admin-dashboard.sql.')
-                : rpcError.message);
+        if (demo) {
+            setStats(demoStats());
         } else {
-            setStats(data as VipStats);
+            const { data, error: rpcError } = await supabase.rpc('vip_admin_stats');
+            if (rpcError) {
+                setError(rpcError.code === 'PGRST202'
+                    ? t('Le tableau de bord n’est pas encore installé : exécute supabase/admin-dashboard.sql.', 'The dashboard is not installed yet: run supabase/admin-dashboard.sql.')
+                    : rpcError.message);
+            } else {
+                setStats(data as VipStats);
+            }
         }
+        setUpdatedAt(new Date());
         setLoading(false);
-    }, [language]);
+    }, [language, demo]);
 
     useEffect(() => {
         void load();
     }, [load]);
 
-    const tiles = stats ? [
+    const tiles: Array<{ icon: IconName; label: string; value: string; detail: string; accent: string }> = stats ? [
         {
-            icon: 'users' as const,
-            label: t('Abonnés actifs', 'Active subscribers'),
+            icon: 'users',
+            label: t('Abonnés', 'Active'),
             value: String(stats.activeSubscribers),
-            detail: t(`${stats.activePaid} payés · ${stats.activeCodes} par code`, `${stats.activePaid} paid · ${stats.activeCodes} by code`),
+            detail: t(`${stats.activePaid} payés · ${stats.activeCodes} code`, `${stats.activePaid} paid · ${stats.activeCodes} code`),
+            accent: '#a78bfa',
         },
         {
-            icon: 'trending-up' as const,
-            label: t('Reçu ce mois-ci', 'Received this month'),
-            value: formatXof(stats.revenueThisMonthXof, language),
-            detail: t(`${stats.paidThisMonth} paiement(s)`, `${stats.paidThisMonth} payment(s)`),
+            icon: 'trending-up',
+            label: t('Ce mois', 'This month'),
+            // In French the FCFA unit moves to the detail line so the compact amount fits.
+            value: language === 'en'
+                ? formatMoney(stats.revenueThisMonthXof, language, true)
+                : new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(stats.revenueThisMonthXof),
+            detail: t(`FCFA · ${stats.paidThisMonth} paiement(s)`, `${stats.paidThisMonth} payment(s)`),
+            accent: '#34d399',
         },
         {
-            icon: 'dollar-sign' as const,
-            label: t('Reçu au total', 'Received in total'),
-            value: formatXof(stats.revenueTotalXof, language),
-            detail: t(`${stats.paidTotal} abonnement(s) payé(s)`, `${stats.paidTotal} paid subscription(s)`),
-        },
-        {
-            icon: 'calendar' as const,
-            label: t('7 derniers jours', 'Last 7 days'),
-            value: String(stats.paidLast7Days),
-            detail: t('nouveaux abonnés payants', 'new paying subscribers'),
+            icon: 'zap',
+            label: t('7 jours', '7 days'),
+            value: `+${stats.paidLast7Days}`,
+            detail: t('nouveaux', 'new'),
+            accent: '#60a5fa',
         },
     ] : [];
 
+    const codesTotal = stats ? stats.codesUsed + stats.codesUnused : 0;
+    const codesRatio = stats && codesTotal > 0 ? stats.codesUsed / codesTotal : 0;
+    const recent = stats ? stats.recentPayments.slice(0, RECENT_ROWS) : [];
+
+    const panel = [styles.panel, { padding: sz.pad, gap: sz.gap }];
+    const panelTitle = [styles.panelTitle, { fontSize: sz.text + 1 }];
+
     return (
-        <View style={styles.section}>
+        <View style={[styles.section, { padding: sz.pad, gap: sz.gap }]}>
             <View style={styles.titleRow}>
-                <View>
-                    <Text style={styles.title}>{t('Tableau de bord', 'Dashboard')}</Text>
-                    <Text style={styles.muted}>
-                        {stats
-                            ? t(`Montants bruts, avant les frais du service de paiement (${formatXof(stats.priceXof, language)} par pass).`,
-                                `Gross amounts, before payment provider fees (${formatXof(stats.priceXof, language)} per pass).`)
-                            : t('Abonnés et paiements reçus.', 'Subscribers and payments received.')}
-                    </Text>
+                <View style={styles.titleLine}>
+                    <Text style={[styles.title, { fontSize: sz.title }]}>{t('Tableau de bord', 'Dashboard')}</Text>
+                    {demo && <Text style={[styles.demoBadge, { fontSize: sz.label }]}>{t('DÉMO', 'DEMO')}</Text>}
                 </View>
-                <TouchableOpacity style={styles.refresh} onPress={load} disabled={loading} accessibilityLabel={t('Actualiser', 'Refresh')}>
-                    {loading ? <ActivityIndicator size="small" color="#a78bfa" /> : <Feather name="refresh-cw" size={16} color="#a78bfa" />}
+                <TouchableOpacity
+                    style={[styles.refresh, { height: sz.title + 14, paddingHorizontal: sz.pad }]}
+                    onPress={load}
+                    disabled={loading}
+                    accessibilityLabel={t('Actualiser', 'Refresh')}
+                >
+                    {loading
+                        ? <ActivityIndicator size="small" color="#ffffff" />
+                        : <Feather name="refresh-cw" size={sz.icon} color="#ffffff" />}
+                    {updatedAt && <Text style={[styles.refreshText, { fontSize: sz.label + 1 }]}>{formatTime(updatedAt.toISOString(), language)}</Text>}
                 </TouchableOpacity>
             </View>
 
-            {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+            {error && <Text accessibilityRole="alert" style={[styles.error, { fontSize: sz.text }]}>{error}</Text>}
 
             {stats && (
-                <>
-                    <View style={styles.tiles}>
-                        {tiles.map((tile) => (
-                            <View key={tile.label} style={styles.tile}>
-                                <View style={styles.tileHead}>
-                                    <Feather name={tile.icon} size={14} color="#a78bfa" />
-                                    <Text style={styles.tileLabel}>{tile.label}</Text>
-                                </View>
-                                <Text style={styles.tileValue}>{tile.value}</Text>
-                                <Text style={styles.tileDetail}>{tile.detail}</Text>
-                            </View>
-                        ))}
+                <View style={[styles.landscape, { gap: sz.gap }]}>
+                    {/* Section 1 : grande carte « total reçu » */}
+                    <View style={[styles.hero, { padding: sz.pad * 1.6 }]}>
+                        <LinearGradient
+                            colors={['#2a2140', '#161226', '#0b0a14']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={StyleSheet.absoluteFill}
+                        />
+                        <Text style={[styles.heroLabel, { fontSize: sz.label + 1 }]}>{t('TOTAL REÇU', 'TOTAL RECEIVED')}</Text>
+                        <View style={styles.heroBottom}>
+                            <Text style={[styles.heroValue, { fontSize: sz.hero, lineHeight: sz.hero * 1.1 }]} numberOfLines={1} adjustsFontSizeToFit>
+                                {formatMoney(stats.revenueTotalXof, language, sz.short)}
+                            </Text>
+                            <Text style={[styles.heroSub, { fontSize: sz.text + 1 }]} numberOfLines={1}>
+                                {width < 480
+                                    ? t(`${stats.paidTotal} pass payés`, `${stats.paidTotal} paid passes`)
+                                    : t(`${stats.paidTotal} pass payés · ${stats.activeSubscribers} abonnés actifs`, `${stats.paidTotal} paid passes · ${stats.activeSubscribers} active`)}
+                            </Text>
+                        </View>
                     </View>
 
-                    <Text style={styles.muted}>
-                        {t(`Codes manuels : ${stats.codesUsed} utilisé(s), ${stats.codesUnused} disponible(s).`,
-                            `Manual codes: ${stats.codesUsed} used, ${stats.codesUnused} available.`)}
-                    </Text>
-
-                    <View style={styles.table}>
-                        <Text style={styles.tableTitle}>{t('Derniers paiements', 'Latest payments')}</Text>
-                        {stats.recentPayments.length === 0 ? (
-                            <Text style={styles.muted}>{t('Aucun paiement pour l’instant.', 'No payments yet.')}</Text>
-                        ) : stats.recentPayments.map((payment) => (
-                            <View key={payment.orderId} style={styles.row}>
-                                <Text style={[styles.cell, styles.cellMain]}>{formatDate(payment.paidAt, language)}</Text>
-                                <Text style={styles.cell}>{formatXof(stats.priceXof, language)}</Text>
-                                <Text style={styles.cell}>
-                                    {t('expire', 'expires')} {formatDate(payment.expiresAt, language)}
-                                </Text>
-                                <View style={[styles.badge, payment.active ? styles.badgeActive : styles.badgeExpired]}>
-                                    <Text style={[styles.badgeText, payment.active ? styles.badgeTextActive : styles.badgeTextExpired]}>
-                                        {payment.active ? t('Actif', 'Active') : t('Expiré', 'Expired')}
+                    {/* Section 2 : derniers paiements */}
+                    <View style={[panel, styles.panelPayments]} onLayout={(event) => setPanelWidth(event.nativeEvent.layout.width)}>
+                        {narrow ? (
+                            <View style={styles.statList}>
+                                {tiles.map((tile, index) => (
+                                    <View key={tile.label} style={[styles.statRow, { paddingVertical: sz.gap * 0.6 }, index > 0 && styles.payRowBorder]}>
+                                        <Feather name={tile.icon} size={sz.icon} color={tile.accent} />
+                                        <Text style={[styles.statLabel, { fontSize: sz.text }]} numberOfLines={1}>{tile.label}</Text>
+                                        <Text style={[styles.statValue, { fontSize: sz.text + 2, color: tile.accent }]} numberOfLines={1}>
+                                            {tile.value}{language === 'fr' && tile.icon === 'trending-up' ? ' FCFA' : ''}
+                                        </Text>
+                                    </View>
+                                ))}
+                            </View>
+                        ) : (
+                        <View style={[styles.chips, { gap: sz.gap * 0.7 }]}>
+                            {tiles.map((tile) => (
+                                <View key={tile.label} style={[styles.tile, { padding: sz.pad * 0.75, borderLeftColor: tile.accent }]}>
+                                    <View style={styles.tileHead}>
+                                        <Feather name={tile.icon} size={sz.icon} color={tile.accent} />
+                                        <Text style={[styles.tileLabel, { fontSize: sz.label }]} numberOfLines={1}>{tile.label}</Text>
+                                    </View>
+                                    <Text style={[styles.tileValue, { fontSize: sz.value }]} numberOfLines={1} adjustsFontSizeToFit>
+                                        {tile.value}
                                     </Text>
+                                    <Text style={[styles.tileDetail, { fontSize: sz.label }]} numberOfLines={1}>{tile.detail}</Text>
                                 </View>
+                            ))}
+                        </View>
+                        )}
+                        <View style={styles.codesHead}>
+                            <Text style={panelTitle} numberOfLines={1}>{t('Derniers paiements', 'Latest payments')}</Text>
+                            {!narrow && (
+                                <Text style={[styles.unitPrice, { fontSize: sz.label }]} numberOfLines={1}>
+                                    {formatMoney(stats.priceXof, language)} / {t('pass', 'pass')}
+                                </Text>
+                            )}
+                        </View>
+                        {recent.length === 0 ? (
+                            <Text style={[styles.empty, { fontSize: sz.text }]}>{t('Aucun paiement pour l’instant.', 'No payments yet.')}</Text>
+                        ) : (
+                            <View>
+                                {recent.map((payment, index) => (
+                                    <Pressable
+                                        key={payment.orderId}
+                                        onPress={() => setSelected(payment)}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={t('Voir le détail du paiement', 'View payment details')}
+                                        style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
+                                            styles.payRow,
+                                            { paddingVertical: sz.gap * 0.9, gap: sz.gap },
+                                            index > 0 && styles.payRowBorder,
+                                            (hovered || pressed) && styles.payRowHover,
+                                        ]}
+                                    >
+                                        <View style={[styles.dot, { backgroundColor: payment.active ? '#34d399' : '#64748b' }]} />
+                                        <View style={styles.payMain}>
+                                            <Text style={[styles.payDate, { fontSize: sz.text }]} numberOfLines={1}>
+                                                {formatDay(payment.paidAt, language)}
+                                                {!tiny && <Text style={styles.payTime}> {formatTime(payment.paidAt, language)}</Text>}
+                                            </Text>
+                                            <Text style={[styles.payExpiry, { fontSize: sz.label }]} numberOfLines={1}>
+                                                {payment.active
+                                                    ? `${narrow ? '→' : t('jusqu’au', 'until')} ${formatDay(payment.expiresAt, language)}`
+                                                    : t('Expiré', 'Expired')}
+                                            </Text>
+                                        </View>
+                                        <Text style={[styles.payAmount, { fontSize: sz.text }]} numberOfLines={1}>
+                                            {formatMoney(stats.priceXof, language, sz.short || narrow)}
+                                        </Text>
+                                        <Feather name="chevron-right" size={sz.icon} color="#64748b" />
+                                    </Pressable>
+                                ))}
+                                {stats.recentPayments.length > RECENT_ROWS && (
+                                    <TouchableOpacity style={[styles.moreButton, { paddingVertical: sz.gap * 0.7 }]} onPress={() => setShowAll(true)}>
+                                        <Text style={[styles.moreText, { fontSize: sz.text }]}>
+                                            {t(`Voir tout (${stats.recentPayments.length})`, `View all (${stats.recentPayments.length})`)}
+                                        </Text>
+                                        <Feather name="arrow-right" size={sz.icon} color="#a78bfa" />
+                                    </TouchableOpacity>
+                                )}
                             </View>
-                        ))}
+                        )}
+                        <View style={styles.codes}>
+                            <View style={styles.codesHead}>
+                                <Text style={[styles.codesLabel, { fontSize: sz.label }]} numberOfLines={1}>{t('Codes manuels', 'Manual codes')}</Text>
+                                <Text style={[styles.codesValue, { fontSize: sz.label }]} numberOfLines={1}>
+                                    {stats.codesUsed}/{codesTotal} {t('utilisés', 'used')}
+                                </Text>
+                            </View>
+                            <View style={styles.track}>
+                                <View style={[styles.trackFill, { width: `${Math.round(codesRatio * 100)}%` }]} />
+                            </View>
+                        </View>
                     </View>
-                </>
+                </View>
             )}
+
+            {/* Pop-up : tous les derniers paiements */}
+            <Modal visible={showAll && !!stats} transparent animationType="fade" onRequestClose={() => setShowAll(false)}>
+                <Pressable style={styles.backdrop} onPress={() => setShowAll(false)}>
+                    <Pressable style={[styles.sheet, styles.sheetWide]} onPress={() => undefined}>
+                        <View style={styles.sheetHead}>
+                            <Text style={styles.sheetTitle}>{t('Derniers paiements', 'Latest payments')}</Text>
+                            <TouchableOpacity onPress={() => setShowAll(false)} accessibilityLabel={t('Fermer', 'Close')} style={styles.close}>
+                                <Feather name="x" size={18} color="#ffffff" />
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView style={styles.sheetList}>
+                            {stats?.recentPayments.map((payment, index) => (
+                                <Pressable
+                                    key={payment.orderId}
+                                    onPress={() => setSelected(payment)}
+                                    style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
+                                        styles.payRow,
+                                        styles.sheetRow,
+                                        index > 0 && styles.payRowBorder,
+                                        (hovered || pressed) && styles.payRowHover,
+                                    ]}
+                                >
+                                    <View style={[styles.dot, { backgroundColor: payment.active ? '#34d399' : '#64748b' }]} />
+                                    <View style={styles.payMain}>
+                                        <Text style={[styles.payDate, { fontSize: 14 }]}>
+                                            {formatDay(payment.paidAt, language)}
+                                            <Text style={styles.payTime}> {formatTime(payment.paidAt, language)}</Text>
+                                        </Text>
+                                        <Text style={[styles.payExpiry, { fontSize: 12 }]}>
+                                            {payment.active
+                                                ? `${t('Accès jusqu’au', 'Access until')} ${formatDay(payment.expiresAt, language)}`
+                                                : t('Expiré', 'Expired')}
+                                        </Text>
+                                    </View>
+                                    <Text style={[styles.payAmount, { fontSize: 14 }]}>{formatMoney(stats.priceXof, language)}</Text>
+                                    <Feather name="chevron-right" size={14} color="#64748b" />
+                                </Pressable>
+                            ))}
+                        </ScrollView>
+                        <Text style={styles.sheetNote}>
+                            {t('Les 10 paiements les plus récents.', 'The 10 most recent payments.')}
+                        </Text>
+                    </Pressable>
+                </Pressable>
+            </Modal>
+
+            {/* Pop-up : détail d’un paiement */}
+            <Modal visible={!!selected && !!stats} transparent animationType="fade" onRequestClose={() => setSelected(null)}>
+                <Pressable style={styles.backdrop} onPress={() => setSelected(null)}>
+                    <Pressable style={styles.sheet} onPress={() => undefined}>
+                        {selected && stats && (() => {
+                            const daysLeft = selected.expiresAt
+                                ? Math.ceil((new Date(selected.expiresAt).getTime() - Date.now()) / DAY)
+                                : 0;
+                            const lines: Array<[string, string]> = [
+                                [t('Montant', 'Amount'), language === 'en'
+                                    ? `${formatMoney(stats.priceXof, 'en')} (${formatMoney(stats.priceXof, 'fr')})`
+                                    : formatMoney(stats.priceXof, 'fr')],
+                                [t('Payé le', 'Paid on'), `${new Date(selected.paidAt).toLocaleDateString(language === 'en' ? 'en-GB' : 'fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })} · ${formatTime(selected.paidAt, language)}`],
+                                [t('Accès jusqu’au', 'Access until'), selected.expiresAt
+                                    ? new Date(selected.expiresAt).toLocaleDateString(language === 'en' ? 'en-GB' : 'fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })
+                                    : '—'],
+                                [t('Formule', 'Plan'), t('Pass VIP 30 jours', '30-day VIP pass')],
+                                [t('Référence', 'Reference'), selected.orderId],
+                            ];
+                            return (
+                                <>
+                                    <View style={styles.sheetHead}>
+                                        <Text style={styles.sheetTitle}>{t('Détail du paiement', 'Payment details')}</Text>
+                                        <TouchableOpacity onPress={() => setSelected(null)} accessibilityLabel={t('Fermer', 'Close')} style={styles.close}>
+                                            <Feather name="x" size={18} color="#ffffff" />
+                                        </TouchableOpacity>
+                                    </View>
+                                    <View style={[styles.statusPill, selected.active ? styles.statusActive : styles.statusExpired]}>
+                                        <View style={[styles.dot, { backgroundColor: selected.active ? '#34d399' : '#94a3b8' }]} />
+                                        <Text style={[styles.statusText, { color: selected.active ? '#34d399' : '#cbd5e1' }]}>
+                                            {selected.active
+                                                ? t(`Actif · ${daysLeft} jour(s) restant(s)`, `Active · ${daysLeft} day(s) left`)
+                                                : t('Expiré', 'Expired')}
+                                        </Text>
+                                    </View>
+                                    {lines.map(([label, value]) => (
+                                        <View key={label} style={styles.detailRow}>
+                                            <Text style={styles.detailLabel}>{label}</Text>
+                                            <Text style={styles.detailValue} selectable>{value}</Text>
+                                        </View>
+                                    ))}
+                                </>
+                            );
+                        })()}
+                    </Pressable>
+                </Pressable>
+            </Modal>
         </View>
     );
 };
 
 const styles = StyleSheet.create({
     section: {
-        gap: 14,
-        padding: 18,
         borderRadius: 16,
         borderWidth: 1,
-        borderColor: 'rgba(148, 163, 184, 0.16)',
-        backgroundColor: 'rgba(15, 23, 42, 0.6)',
+        borderColor: 'rgba(148, 163, 184, 0.22)',
+        backgroundColor: '#0f1422',
     },
     titleRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-        alignItems: 'flex-start',
-        gap: 12,
+        alignItems: 'center',
+        gap: 8,
+    },
+    titleLine: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        flexShrink: 1,
     },
     title: {
         color: '#ffffff',
-        fontSize: 18,
-        fontWeight: '700',
+        fontWeight: '800',
     },
-    muted: {
-        color: '#94a3b8',
-        fontSize: 13,
-        lineHeight: 20,
+    demoBadge: {
+        color: '#07090f',
+        backgroundColor: '#fbbf24',
+        fontWeight: '800',
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 5,
+        overflow: 'hidden',
     },
     refresh: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
+        flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'rgba(167, 139, 250, 0.12)',
+        gap: 6,
+        borderRadius: 9,
+        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.14)',
+    },
+    refreshText: {
+        color: '#ffffff',
+        fontWeight: '600',
+        fontVariant: ['tabular-nums'],
     },
     error: {
-        color: '#fca5a5',
-        fontSize: 13,
+        color: '#fecaca',
+        backgroundColor: 'rgba(239, 68, 68, 0.12)',
+        padding: 10,
+        borderRadius: 8,
     },
-    tiles: {
+    // Two sections side by side at every screen width.
+    landscape: {
+        flexDirection: 'row',
+        alignItems: 'stretch',
+    },
+    panel: {
+        minWidth: 0,
+        borderRadius: 12,
+        backgroundColor: '#161d2f',
+        borderWidth: 1,
+        borderColor: 'rgba(148, 163, 184, 0.18)',
+    },
+    hero: {
+        flex: 1.15,
+        minWidth: 0,
+        minHeight: 150,
+        borderRadius: 14,
+        overflow: 'hidden',
+        justifyContent: 'space-between',
+        borderWidth: 1,
+        borderColor: 'rgba(251, 191, 36, 0.22)',
+        backgroundColor: '#07090f',
+    },
+    heroLabel: {
+        color: '#e7d7b0',
+        fontWeight: '700',
+        letterSpacing: 2.5,
+        fontFamily: Platform.select({ web: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', default: undefined }),
+    },
+    heroBottom: {
+        gap: 4,
+    },
+    heroValue: {
+        color: '#fff8ec',
+        fontWeight: '900',
+        letterSpacing: -1,
+        fontVariant: ['tabular-nums'],
+    },
+    heroSub: {
+        color: '#d6c7a3',
+        fontWeight: '600',
+        fontFamily: Platform.select({ web: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', default: undefined }),
+    },
+    chips: {
+        flexDirection: 'row',
+    },
+    statList: {
+        borderRadius: 9,
+        backgroundColor: '#0f1422',
+        paddingHorizontal: 10,
+    },
+    statRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 7,
+    },
+    statLabel: {
+        flex: 1,
+        minWidth: 0,
+        color: '#e2e8f0',
+        fontWeight: '600',
+    },
+    statValue: {
+        fontWeight: '800',
+        fontVariant: ['tabular-nums'],
+    },
+    panelPayments: {
+        flex: 1,
+    },
+    panelTitle: {
+        color: '#ffffff',
+        fontWeight: '800',
+    },
+    grid: {
         flexDirection: 'row',
         flexWrap: 'wrap',
-        gap: 12,
     },
     tile: {
-        flexGrow: 1,
-        flexBasis: 200,
-        gap: 6,
-        padding: 14,
-        borderRadius: 12,
-        backgroundColor: 'rgba(7, 9, 15, 0.7)',
-        borderWidth: 1,
-        borderColor: 'rgba(148, 163, 184, 0.12)',
+        flex: 1,
+        minWidth: 0,
+        gap: 3,
+        borderRadius: 9,
+        backgroundColor: '#0f1422',
+        borderLeftWidth: 3,
     },
     tileHead: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
+        gap: 5,
     },
     tileLabel: {
-        color: '#cbd5e1',
-        fontSize: 12,
-        fontWeight: '600',
+        flexShrink: 1,
+        color: '#e2e8f0',
+        fontWeight: '700',
         textTransform: 'uppercase',
-        letterSpacing: 0.5,
+        letterSpacing: 0.3,
     },
     tileValue: {
         color: '#ffffff',
-        fontSize: 24,
         fontWeight: '800',
         fontVariant: ['tabular-nums'],
     },
     tileDetail: {
-        color: '#94a3b8',
-        fontSize: 12,
+        color: '#cbd5e1',
     },
-    table: {
-        gap: 8,
+    codes: {
+        gap: 6,
     },
-    tableTitle: {
-        color: '#ffffff',
-        fontSize: 15,
+    codesHead: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 6,
+    },
+    codesLabel: {
+        flexShrink: 1,
+        color: '#e2e8f0',
         fontWeight: '700',
     },
-    row: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        gap: 12,
-        paddingVertical: 10,
-        borderTopWidth: 1,
-        borderTopColor: 'rgba(148, 163, 184, 0.1)',
-    },
-    cell: {
-        color: '#cbd5e1',
-        fontSize: 13,
+    codesValue: {
+        color: '#ffffff',
+        fontWeight: '700',
         fontVariant: ['tabular-nums'],
     },
-    cellMain: {
-        color: '#ffffff',
+    track: {
+        height: 5,
+        borderRadius: 3,
+        backgroundColor: 'rgba(148, 163, 184, 0.22)',
+        overflow: 'hidden',
+    },
+    trackFill: {
+        height: '100%',
+        borderRadius: 3,
+        backgroundColor: '#a78bfa',
+    },
+    unitPrice: {
+        flexShrink: 1,
+        color: '#cbd5e1',
         fontWeight: '600',
-        minWidth: 120,
     },
-    badge: {
-        marginLeft: 'auto',
-        paddingHorizontal: 10,
-        paddingVertical: 3,
-        borderRadius: 999,
+    empty: {
+        color: '#cbd5e1',
     },
-    badgeActive: {
-        backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    payRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
     },
-    badgeExpired: {
-        backgroundColor: 'rgba(148, 163, 184, 0.12)',
+    payRowHover: {
+        backgroundColor: 'rgba(167, 139, 250, 0.08)',
     },
-    badgeText: {
-        fontSize: 12,
+    moreButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        borderTopWidth: 1,
+        borderTopColor: 'rgba(148, 163, 184, 0.14)',
+    },
+    moreText: {
+        color: '#a78bfa',
         fontWeight: '700',
     },
-    badgeTextActive: {
-        color: '#34d399',
+    backdrop: {
+        flex: 1,
+        backgroundColor: 'rgba(2, 4, 10, 0.72)',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 16,
     },
-    badgeTextExpired: {
+    sheet: {
+        width: '100%',
+        maxWidth: 420,
+        maxHeight: '90%',
+        gap: 12,
+        padding: 20,
+        borderRadius: 16,
+        backgroundColor: '#121829',
+        borderWidth: 1,
+        borderColor: 'rgba(148, 163, 184, 0.22)',
+    },
+    sheetWide: {
+        maxWidth: 560,
+    },
+    sheetHead: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+    },
+    sheetTitle: {
+        color: '#ffffff',
+        fontSize: 18,
+        fontWeight: '800',
+    },
+    close: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    },
+    sheetList: {
+        flexGrow: 0,
+    },
+    sheetRow: {
+        gap: 12,
+        paddingVertical: 12,
+        paddingHorizontal: 6,
+        borderRadius: 8,
+    },
+    sheetNote: {
         color: '#94a3b8',
+        fontSize: 12,
+    },
+    statusPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        gap: 7,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 999,
+    },
+    statusActive: {
+        backgroundColor: 'rgba(52, 211, 153, 0.14)',
+    },
+    statusExpired: {
+        backgroundColor: 'rgba(148, 163, 184, 0.16)',
+    },
+    statusText: {
+        fontSize: 13,
+        fontWeight: '800',
+    },
+    detailRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        gap: 16,
+        paddingVertical: 10,
+        borderTopWidth: 1,
+        borderTopColor: 'rgba(148, 163, 184, 0.14)',
+    },
+    detailLabel: {
+        color: '#94a3b8',
+        fontSize: 13,
+    },
+    detailValue: {
+        flexShrink: 1,
+        textAlign: 'right',
+        color: '#ffffff',
+        fontSize: 14,
+        fontWeight: '700',
+        fontVariant: ['tabular-nums'],
+    },
+    payRowBorder: {
+        borderTopWidth: 1,
+        borderTopColor: 'rgba(148, 163, 184, 0.14)',
+    },
+    dot: {
+        width: 7,
+        height: 7,
+        borderRadius: 4,
+    },
+    payMain: {
+        flex: 1,
+        minWidth: 0,
+    },
+    payDate: {
+        color: '#ffffff',
+        fontWeight: '700',
+        fontVariant: ['tabular-nums'],
+    },
+    payTime: {
+        color: '#94a3b8',
+        fontWeight: '500',
+    },
+    payExpiry: {
+        color: '#cbd5e1',
+    },
+    payAmount: {
+        color: '#ffffff',
+        fontWeight: '700',
+        fontVariant: ['tabular-nums'],
     },
 });

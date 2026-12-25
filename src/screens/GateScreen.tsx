@@ -190,7 +190,9 @@ export const GateScreen: React.FC = () => {
                                                         ? 'Reprendre mes vidéos'
                                                         : hasPendingPayment
                                                             ? 'Vérifier mon paiement'
-                                                            : 'Payer et accéder • 50 $ / mois'}
+                                                            : language === 'en'
+                                                                ? 'Pay and get access • $50 / month'
+                                                                : 'Payer et accéder • 30 500 FCFA / mois'}
                                             </Text>
                                             <Text style={styles.buyCodeSubtitle}>
                                                 Accès 30 jours après confirmation • Mobile Money

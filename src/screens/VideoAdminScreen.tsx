@@ -532,6 +532,23 @@ export const VideoAdminScreen: React.FC = () => {
         }
     };
 
+    // Local demo of the dashboard with sample figures (dev builds only):
+    // http://localhost:8081/admin?demo=fr or ?demo=en
+    const demoLanguage = __DEV__ && typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('demo')
+        : null;
+    useEffect(() => {
+        if (demoLanguage === 'fr' || demoLanguage === 'en') setLanguage(demoLanguage);
+    }, [demoLanguage]);
+
+    if (demoLanguage !== null) {
+        return (
+            <ScrollView contentContainerStyle={styles.page}>
+                <AdminDashboard language={language} demo />
+            </ScrollView>
+        );
+    }
+
     if (checkingSession) {
         return (
             <View style={styles.centered}>
