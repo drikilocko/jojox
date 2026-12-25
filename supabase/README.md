@@ -36,7 +36,7 @@ The VIP pass costs 30,500 XOF (displayed as approximately 50 USD). The function 
 ## VIP video library and admin
 
 1. Create the Supabase Auth user `jojo@gmail.com` in **Authentication → Users** and set its password there. Supabase hashes Auth passwords; do not put the password or its hash in the app.
-2. Run `video-library.sql` in the same project's SQL Editor after `schema.sql`. It grants that account the admin role, creates a private `vip-videos` Storage bucket, and installs the row/storage policies. If the video table already exists, rerun the script to add the `cover_path` column and allow JPEG covers.
+2. Run `video-library.sql` in the same project's SQL Editor after `schema.sql`. It grants that account the admin role, creates a private `vip-videos` Storage bucket, and installs the row/storage policies. If the video table already exists, rerun the script to add the `cover_path` column and allow JPEG and WebP covers.
 3. Deploy the public/member video feed with `supabase functions deploy video-library --no-verify-jwt`. The preview feed returns playable URLs only for public videos. Private videos appear as locked cards with blurred covers; no private video URL or title is returned to preview visitors. For member videos, the function validates the saved access code and installation ID before creating short-lived signed URLs.
 4. Open `/admin` and sign in with `jojo@gmail.com`. Uploads are limited to 100 MiB and accepted formats are MP4, WebM, and QuickTime; the admin page creates a blurred cover from the video's first frame and shows combined upload progress in percent and MiB. The administrator can set each video to public or members-only.
 

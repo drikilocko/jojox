@@ -41,7 +41,7 @@ values (
     'vip-videos',
     false,
     104857600,
-    array['video/mp4', 'video/webm', 'video/quicktime', 'image/jpeg']
+    array['video/mp4', 'video/webm', 'video/quicktime', 'image/jpeg', 'image/webp']
 )
 on conflict (id) do update
 set public = false,
