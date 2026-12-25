@@ -121,10 +121,11 @@ export const QuickPaymentScreen: React.FC = () => {
     const { navigateTo } = useVip();
     const { language } = useLanguage();
 
-    // Abonnement mensuel fixe : 30 500 XOF, affichés aussi en USD à titre indicatif.
-    const PRICE_USD = language === 'en' ? '$50' : '50 $';
+    // Abonnement mensuel fixe : 30 500 XOF (prélevés en FCFA). Affiché en USD en anglais, en FCFA en français.
     const numberLocale = language === 'en' ? 'en-US' : 'fr-FR';
     const priceFCFA = 30500;
+    const priceLabel = language === 'en' ? '$50' : priceFCFA.toLocaleString(numberLocale);
+    const priceUnit = language === 'en' ? '/ month' : 'FCFA / mois';
 
     const [selectedCountryId, setSelectedCountryId] = useState('TG');
     const [selectedOperatorKey, setSelectedOperatorKey] = useState('togocel');
@@ -537,7 +538,7 @@ export const QuickPaymentScreen: React.FC = () => {
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
             >
-                {/* Résumé de l'offre mensuelle fixe 50$ / mois */}
+                {/* Résumé de l'offre mensuelle fixe : 50 $ / 30 500 FCFA par mois */}
                 <LinearGradient
                     colors={['rgba(139, 92, 246, 0.22)', 'rgba(30, 41, 59, 0.75)']}
                     style={styles.summaryCard}
@@ -556,17 +557,19 @@ export const QuickPaymentScreen: React.FC = () => {
                             <Text style={styles.summaryDesc}>Valable 30 jours • Sans engagement</Text>
                         </View>
                         <View style={styles.priceContainer}>
-                            <Text style={styles.priceValue}>{PRICE_USD}</Text>
-                            <Text style={styles.priceCurrency}>/ mois</Text>
+                            <Text style={styles.priceValue}>{priceLabel}</Text>
+                            <Text style={styles.priceCurrency}>{priceUnit}</Text>
                         </View>
                     </View>
 
-                    <View style={styles.priceEquivBox}>
-                        <Feather name="info" size={13} color="#94a3b8" />
-                        <Text style={styles.priceEquivText}>
-                            Soit {priceFCFA.toLocaleString(numberLocale)} FCFA par mois
-                        </Text>
-                    </View>
+                    {language === 'en' && (
+                        <View style={styles.priceEquivBox}>
+                            <Feather name="info" size={13} color="#94a3b8" />
+                            <Text style={styles.priceEquivText}>
+                                {`Charged as ${priceFCFA.toLocaleString(numberLocale)} CFA francs per month via Mobile Money`}
+                            </Text>
+                        </View>
+                    )}
                 </LinearGradient>
 
                 <View>
@@ -723,7 +726,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                     <Text style={styles.payButtonText}>
                                         {language === 'en'
                                             ? `Pay $50 (≈ ${priceFCFA.toLocaleString(numberLocale)} CFA francs)`
-                                            : `Payer 50 $ (≈ ${priceFCFA.toLocaleString(numberLocale)} FCFA)`}
+                                            : `Payer ${priceFCFA.toLocaleString(numberLocale)} FCFA`}
                                     </Text>
                                     <Feather name="check-circle" size={20} color="#ffffff" />
                                 </>
