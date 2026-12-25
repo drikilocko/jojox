@@ -1,0 +1,54 @@
+# Keeps the Supabase free-tier project awake (it pauses after 7 days without
+# activity) and checks every day that the database, the SasPay payment
+# function and the video library answer. A failed run makes GitHub send an
+# e-mail to the repository owner.
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   SUPABASE_URL              https://<ref>.supabase.co
+#   SUPABASE_PUBLISHABLE_KEY  the public key the app already uses
+name: Supabase keepalive
+
+on:
+  schedule:
+    - cron: '17 6 * * *' # every day at 06:17 UTC
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - name: Check secrets
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::error::Add the SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY repository secrets."
+            exit 1
+          fi
+
+      - name: Database (real query, keeps the project active)
+        run: |
+          body=$(curl -sS --fail-with-body --retry 3 --retry-delay 10 --max-time 30 \
+            "$SUPABASE_URL/rest/v1/vip_videos?select=id&limit=1" \
+            -H "apikey: $SUPABASE_KEY")
+          echo "Database OK: $(echo "$body" | head -c 80)"
+
+      - name: Payment system (function + SasPay key)
+        run: |
+          body=$(curl -sS --fail-with-body --retry 3 --retry-delay 10 --max-time 30 \
+            -X POST "$SUPABASE_URL/functions/v1/saspay-checkout" \
+            -H 'Content-Type: application/json' \
+            -d '{"action":"list-countries"}')
+          echo "$body" | grep -q '"countries":\[{' || { echo "::error::Payment check failed: $(echo "$body" | head -c 200)"; exit 1; }
+          echo "Payment OK"
+
+      - name: Video library
+        run: |
+          body=$(curl -sS --fail-with-body --retry 3 --retry-delay 10 --max-time 30 \
+            -X POST "$SUPABASE_URL/functions/v1/video-library" \
+            -H 'Content-Type: application/json' \
+            -d '{"action":"public"}')
+          echo "$body" | grep -q '"videos":' || { echo "::error::Video check failed: $(echo "$body" | head -c 200)"; exit 1; }
+          echo "Videos OK"
