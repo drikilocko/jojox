@@ -3,9 +3,9 @@
 # function and the video library answer. A failed run makes GitHub send an
 # e-mail to the repository owner.
 #
-# Needs two repository secrets (Settings > Secrets and variables > Actions):
-#   SUPABASE_URL              https://<ref>.supabase.co
-#   SUPABASE_PUBLISHABLE_KEY  the public key the app already uses
+# Uses the project URL and the publishable key, which are public: the site
+# already ships them in its JavaScript. Repository secrets with the same names
+# override them if set. Never put the service-role key here.
 name: Supabase keepalive
 
 on:
@@ -18,13 +18,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://vonmgzhzokkvppxhsncj.supabase.co' }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_x0QngXV7C8ArJ7Hq5TM3aQ_ciYdrZwj' }}
     steps:
       - name: Check secrets
         run: |
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
-            echo "::error::Add the SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY repository secrets."
+            echo "::error::Supabase URL or publishable key is missing."
             exit 1
           fi
 
