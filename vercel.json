@@ -4,6 +4,15 @@
   "outputDirectory": "dist",
   "installCommand": "npm ci",
   "rewrites": [
-    { "source": "/admin", "destination": "/" }
+    {
+      "source": "/admin",
+      "destination": "/"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/keepalive",
+      "schedule": "0 18 * * *"
+    }
   ]
 }
