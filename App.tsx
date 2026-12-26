@@ -25,6 +25,9 @@ import { QuickPaymentScreen } from './src/screens/QuickPaymentScreen';
 import { VideoAdminScreen } from './src/screens/VideoAdminScreen';
 import { VideoLibraryScreen } from './src/screens/VideoLibraryScreen';
 import { LanguageProvider } from './src/context/LanguageContext';
+import { installWebInputFocus } from './src/lib/webInputFocus';
+
+installWebInputFocus();
 
 const MainNavigator: React.FC = () => {
     const { activeScreen } = useVip();
