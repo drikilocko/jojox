@@ -11,6 +11,7 @@ import {
     Platform,
     ImageBackground,
     Linking,
+    useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
@@ -21,7 +22,9 @@ import {
     createSasPayHostedCheckout,
     getAvailablePaymentCountries,
     initiateSasPayPayment,
+    submitCustomRequest,
 } from '../lib/saspay';
+import { PLANS, PLAN_ORDER, PlanId, PaidPlanId, formatPlanPrice, planForOrderId } from '../lib/plans';
 import {
     clearPendingSasPayPayment,
     getPendingSasPayPayment,
@@ -118,14 +121,27 @@ const normalizeCountrySearch = (value: string): string =>
     value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export const QuickPaymentScreen: React.FC = () => {
-    const { navigateTo } = useVip();
+    const { navigateTo, paymentPlan: selectedPlan, setPaymentPlan } = useVip();
     const { language } = useLanguage();
+    const en = language === 'en';
+    const { width: windowWidth } = useWindowDimensions();
+    const stackPlans = windowWidth < 520;
 
-    // Abonnement mensuel fixe : 30 500 XOF (prélevés en FCFA). Affiché en USD en anglais, en FCFA en français.
+    // Formules : Standard 30 500 XOF, Premium 50 000 XOF (prélevés en FCFA), Sur mesure sur demande.
+    // Affichées en USD en anglais, en FCFA en français.
     const numberLocale = language === 'en' ? 'en-US' : 'fr-FR';
-    const priceFCFA = 30500;
-    const priceLabel = language === 'en' ? '$50' : priceFCFA.toLocaleString(numberLocale);
-    const priceUnit = language === 'en' ? '/ month' : 'FCFA / mois';
+    const paidPlan: PaidPlanId = selectedPlan === 'premium' ? 'premium' : 'standard';
+    const planInfo = PLANS[paidPlan];
+    const priceFCFA = planInfo.priceXof ?? 30500;
+    const priceUsd = planInfo.priceUsd ?? 50;
+    const newOrderId = () => `${planInfo.orderPrefix}-${Date.now()}`;
+
+    const [customName, setCustomName] = useState('');
+    const [customContact, setCustomContact] = useState('');
+    const [customMessage, setCustomMessage] = useState('');
+    const [customSending, setCustomSending] = useState(false);
+    const [customSent, setCustomSent] = useState(false);
+    const [issuedPlan, setIssuedPlan] = useState<PaidPlanId>('standard');
 
     const [selectedCountryId, setSelectedCountryId] = useState('TG');
     const [selectedOperatorKey, setSelectedOperatorKey] = useState('togocel');
@@ -175,6 +191,8 @@ export const QuickPaymentScreen: React.FC = () => {
                 if (!mounted || !pendingPayment) return;
                 setCurrentPaymentId(pendingPayment.paymentId);
                 setCurrentOrderId(pendingPayment.orderId);
+                const pendingPlan = planForOrderId(pendingPayment.orderId);
+                if (pendingPlan) setPaymentPlan(pendingPlan);
                 setCurrentPaymentKind(pendingPayment.kind);
                 setCheckoutUrl(pendingPayment.checkoutUrl);
                 setWaitingForPayment(true);
@@ -245,7 +263,7 @@ export const QuickPaymentScreen: React.FC = () => {
         setPaymentInstructions([]);
     };
 
-    const grantAccess = async (code: string, expiresAt: string) => {
+    const grantAccess = async (code: string, expiresAt: string, plan: PaidPlanId) => {
         const expectedExpiry = Date.parse(expiresAt);
         if (!Number.isSafeInteger(expectedExpiry) || expectedExpiry <= Date.now()) {
             throw new Error('Le code reçu est expiré ou sa date de validité est invalide.');
@@ -257,6 +275,7 @@ export const QuickPaymentScreen: React.FC = () => {
         }
 
         await resetPendingPayment();
+        setIssuedPlan(plan);
         setIssuedAccessCode(code);
         setIssuedAccessExpiry(redeemedExpiry);
         setCodeFeedback(null);
@@ -282,7 +301,7 @@ export const QuickPaymentScreen: React.FC = () => {
                     setErrorMessage('Le paiement est confirmé, mais le code d’accès n’a pas été retourné.');
                     return;
                 }
-                await grantAccess(res.accessCode, res.expiresAt);
+                await grantAccess(res.accessCode, res.expiresAt, res.plan ?? planForOrderId(orderId) ?? 'standard');
             } else if (res.status === 'cancelled' || res.status === 'failed') {
                 await resetPendingPayment();
                 setErrorMessage('Le paiement a été refusé, annulé ou le délai a expiré.');
@@ -341,9 +360,25 @@ export const QuickPaymentScreen: React.FC = () => {
         }
     };
 
+    // A pending payment for another plan is dropped when the visitor picks a new plan.
+    const pendingIsForSelectedPlan = () => planForOrderId(currentOrderId) === paidPlan;
+
+    const handleSelectPlan = async (plan: PlanId) => {
+        if (plan === selectedPlan) return;
+        setErrorMessage(null);
+        setPaymentPlan(plan);
+        if (currentOrderId && planForOrderId(currentOrderId) !== plan) {
+            try {
+                await resetPendingPayment();
+            } catch (resetError: unknown) {
+                console.error('Unable to clear the pending payment.', resetError);
+            }
+        }
+    };
+
     const handlePayment = async () => {
         setErrorMessage(null);
-        if (currentPaymentId && currentOrderId) {
+        if (currentPaymentId && currentOrderId && pendingIsForSelectedPlan()) {
             setWaitingForPayment(true);
             return;
         }
@@ -370,11 +405,11 @@ export const QuickPaymentScreen: React.FC = () => {
 
         try {
             const pendingOrder = await getPendingSasPayOrder();
-            const orderId = currentPaymentKind === 'softpay' && currentOrderId
+            const orderId = currentPaymentKind === 'softpay' && currentOrderId && pendingIsForSelectedPlan()
                 ? currentOrderId
-                : pendingOrder?.kind === 'softpay'
+                : pendingOrder?.kind === 'softpay' && planForOrderId(pendingOrder.orderId) === paidPlan
                     ? pendingOrder.orderId
-                    : `PASS-${Date.now()}`;
+                    : newOrderId();
             await savePendingSasPayOrderId(orderId, 'softpay');
             setCurrentOrderId(orderId);
             setCurrentPaymentKind('softpay');
@@ -417,7 +452,7 @@ export const QuickPaymentScreen: React.FC = () => {
 
     const handleHostedCheckout = async () => {
         setErrorMessage(null);
-        if (currentPaymentId && currentOrderId) {
+        if (currentPaymentId && currentOrderId && pendingIsForSelectedPlan()) {
             setWaitingForPayment(true);
             return;
         }
@@ -438,11 +473,11 @@ export const QuickPaymentScreen: React.FC = () => {
         setLoading(true);
         try {
             const pendingOrder = await getPendingSasPayOrder();
-            const orderId = currentPaymentKind === 'checkout' && currentOrderId
+            const orderId = currentPaymentKind === 'checkout' && currentOrderId && pendingIsForSelectedPlan()
                 ? currentOrderId
-                : pendingOrder?.kind === 'checkout'
+                : pendingOrder?.kind === 'checkout' && planForOrderId(pendingOrder.orderId) === paidPlan
                     ? pendingOrder.orderId
-                    : `PASS-${Date.now()}`;
+                    : newOrderId();
             await savePendingSasPayOrderId(orderId, 'checkout');
             setCurrentOrderId(orderId);
             setCurrentPaymentKind('checkout');
@@ -480,6 +515,41 @@ export const QuickPaymentScreen: React.FC = () => {
             paymentStartInProgress.current = false;
             setLoading(false);
         }
+    };
+
+    const handleCustomRequest = async () => {
+        setErrorMessage(null);
+        const name = customName.trim();
+        const contact = customContact.trim();
+        const message = customMessage.trim();
+        if (!name) {
+            setErrorMessage(en ? 'Enter your name.' : 'Saisissez votre nom.');
+            return;
+        }
+        if (contact.length < 5) {
+            setErrorMessage(en ? 'Enter a WhatsApp number, phone or email.' : 'Saisissez un numéro WhatsApp, un téléphone ou un e-mail.');
+            return;
+        }
+        if (message.length < 5) {
+            setErrorMessage(en ? 'Describe what you would like.' : 'Décrivez ce que vous souhaitez.');
+            return;
+        }
+        setCustomSending(true);
+        const result = await submitCustomRequest({ name, contact, message });
+        setCustomSending(false);
+        if (!result.success) {
+            setErrorMessage(result.error || 'Impossible d’envoyer la demande.');
+            return;
+        }
+        setCustomSent(true);
+        setCustomMessage('');
+    };
+
+    const handleUpgradeFromSuccess = () => {
+        setIssuedAccessCode(null);
+        setIssuedAccessExpiry(null);
+        setCodeFeedback(null);
+        setPaymentPlan('premium');
     };
 
     const handleCopyIssuedCode = async () => {
@@ -538,31 +608,87 @@ export const QuickPaymentScreen: React.FC = () => {
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
             >
-                {/* Résumé de l'offre mensuelle fixe : 50 $ / 30 500 FCFA par mois */}
+                {/* Formules : Standard, Premium, Sur mesure */}
+                <Text style={styles.plansHeading}>{en ? 'Choose your plan' : 'Choisissez votre formule'}</Text>
+                <View style={[styles.plansRow, stackPlans && styles.plansColumn]}>
+                    {PLAN_ORDER.map((planId) => {
+                        const plan = PLANS[planId];
+                        const active = planId === selectedPlan;
+                        const highlight = planId === 'premium';
+                        return (
+                            <TouchableOpacity
+                                key={planId}
+                                style={[
+                                    styles.planCard,
+                                    stackPlans && styles.planCardStacked,
+                                    highlight && styles.planCardHighlight,
+                                    active && styles.planCardActive,
+                                ]}
+                                onPress={() => { void handleSelectPlan(planId); }}
+                                activeOpacity={0.85}
+                                accessibilityRole="radio"
+                                accessibilityState={{ selected: active }}
+                            >
+                                {highlight && (
+                                    <View style={styles.planBadge}>
+                                        <Feather name="zap" size={10} color="#4c1d95" />
+                                        <Text style={styles.planBadgeText}>{en ? 'MORE VIDEOS' : 'PLUS DE VIDÉOS'}</Text>
+                                    </View>
+                                )}
+                                <View style={stackPlans ? styles.planStackedMain : undefined}>
+                                    <Text style={[styles.planName, active && styles.planNameActive]}>{plan.name[language]}</Text>
+                                    <Text style={styles.planTagline}>{plan.tagline[language]}</Text>
+                                </View>
+                                <View style={stackPlans ? styles.planStackedPrice : styles.planPriceBlock}>
+                                    <Text style={[styles.planPrice, active && styles.planPriceActive]}>
+                                        {formatPlanPrice(plan, language)}
+                                    </Text>
+                                    {plan.priceXof !== null && (
+                                        <Text style={styles.planUnit}>{en ? '/ month' : '/ mois'}</Text>
+                                    )}
+                                </View>
+                                <View style={[styles.planRadio, active && styles.planRadioActive]}>
+                                    {active && <Feather name="check" size={11} color="#ffffff" />}
+                                </View>
+                            </TouchableOpacity>
+                        );
+                    })}
+                </View>
+
                 <LinearGradient
-                    colors={['rgba(139, 92, 246, 0.22)', 'rgba(30, 41, 59, 0.75)']}
+                    colors={selectedPlan === 'premium'
+                        ? ['rgba(124, 58, 237, 0.32)', 'rgba(30, 27, 75, 0.8)']
+                        : ['rgba(139, 92, 246, 0.18)', 'rgba(30, 41, 59, 0.75)']}
                     style={styles.summaryCard}
                 >
-                    <View style={styles.badgeMonthlyFormula}>
-                        <Feather name="star" size={12} color="#fbbf24" />
-                        <Text style={styles.badgeMonthlyFormulaText}>ABONNEMENT MENSUEL ILLIMITÉ</Text>
-                    </View>
-
                     <View style={styles.summaryTopRow}>
                         <View style={styles.summaryIcon}>
-                            <Feather name="video" size={22} color="#a78bfa" />
+                            <Feather
+                                name={selectedPlan === 'premium' ? 'zap' : selectedPlan === 'custom' ? 'message-circle' : 'video'}
+                                size={22}
+                                color={selectedPlan === 'premium' ? '#fde68a' : '#a78bfa'}
+                            />
                         </View>
                         <View style={{ flex: 1 }}>
-                            <Text style={styles.summaryTitle}>Accès Intégral aux Vidéos</Text>
-                            <Text style={styles.summaryDesc}>Valable 30 jours • Sans engagement</Text>
-                        </View>
-                        <View style={styles.priceContainer}>
-                            <Text style={styles.priceValue}>{priceLabel}</Text>
-                            <Text style={styles.priceCurrency}>{priceUnit}</Text>
+                            <Text style={styles.summaryTitle}>
+                                {en ? `${PLANS[selectedPlan].name.en} plan` : `Formule ${PLANS[selectedPlan].name.fr}`}
+                            </Text>
+                            <Text style={styles.summaryDesc}>
+                                {selectedPlan === 'custom'
+                                    ? en ? 'Tell us what you want, we reply to you directly.' : 'Dites-nous ce que vous voulez, on vous répond directement.'
+                                    : en ? 'Valid 30 days • No commitment' : 'Valable 30 jours • Sans engagement'}
+                            </Text>
                         </View>
                     </View>
-
-                    {language === 'en' && (
+                    <View style={styles.featureList}>
+                        {PLANS[selectedPlan].features[language].map((feature) => (
+                            <View key={feature} style={styles.featureRow}>
+                                <Feather name="check" size={13} color="#34d399" />
+                                <Text style={styles.featureText}>{feature}</Text>
+                            </View>
+                        ))}
+                    </View>
+                    {en && selectedPlan !== 'custom' && (
                         <View style={styles.priceEquivBox}>
                             <Feather name="info" size={13} color="#94a3b8" />
                             <Text style={styles.priceEquivText}>
@@ -572,6 +698,75 @@ export const QuickPaymentScreen: React.FC = () => {
                     )}
                 </LinearGradient>
 
+                {selectedPlan === 'custom' && (
+                    <View style={styles.formContainer}>
+                        {customSent ? (
+                            <View style={styles.customSentBox}>
+                                <Feather name="check-circle" size={26} color="#34d399" />
+                                <Text style={styles.summaryTitle}>{en ? 'Request sent!' : 'Demande envoyée !'}</Text>
+                                <Text style={styles.helpText}>
+                                    {en
+                                        ? 'We will contact you shortly to discuss your request and its price.'
+                                        : 'Nous vous recontactons rapidement pour discuter de votre demande et de son prix.'}
+                                </Text>
+                                <TouchableOpacity onPress={() => setCustomSent(false)} style={{ padding: 6 }}>
+                                    <Text style={styles.linkText}>{en ? 'Send another request' : 'Envoyer une autre demande'}</Text>
+                                </TouchableOpacity>
+                            </View>
+                        ) : (
+                            <>
+                                <Text style={styles.sectionTitle}>{en ? 'Your request' : 'Votre demande'}</Text>
+                                <Text style={styles.fieldLabel}>{en ? 'Name' : 'Nom'}</Text>
+                                <View style={styles.inputBox}>
+                                    <TextInput
+                                        style={styles.fieldInput}
+                                        placeholder={en ? 'Your name' : 'Votre nom'}
+                                        placeholderTextColor="#64748b"
+                                        value={customName}
+                                        onChangeText={setCustomName}
+                                        autoCapitalize="words"
+                                        maxLength={120}
+                                    />
+                                </View>
+                                <Text style={[styles.fieldLabel, { marginTop: 14 }]}>
+                                    {en ? 'WhatsApp, phone or email' : 'WhatsApp, téléphone ou e-mail'}
+                                </Text>
+                                <View style={styles.inputBox}>
+                                    <TextInput
+                                        style={styles.fieldInput}
+                                        placeholder="+228 90 12 34 56"
+                                        placeholderTextColor="#64748b"
+                                        value={customContact}
+                                        onChangeText={setCustomContact}
+                                        autoCapitalize="none"
+                                        maxLength={120}
+                                    />
+                                </View>
+                                <Text style={[styles.fieldLabel, { marginTop: 14 }]}>
+                                    {en ? 'What would you like?' : 'Que souhaitez-vous ?'}
+                                </Text>
+                                <View style={[styles.inputBox, styles.textAreaBox]}>
+                                    <TextInput
+                                        style={[styles.fieldInput, styles.textArea]}
+                                        placeholder={en ? 'Describe the personal service you want…' : 'Décrivez le service personnel que vous voulez…'}
+                                        placeholderTextColor="#64748b"
+                                        value={customMessage}
+                                        onChangeText={setCustomMessage}
+                                        multiline
+                                        maxLength={2000}
+                                    />
+                                </View>
+                                <Text style={styles.helpText}>
+                                    {en
+                                        ? 'No payment now: we agree on the service and the price with you first.'
+                                        : 'Aucun paiement maintenant : on fixe d’abord le service et le prix avec vous.'}
+                                </Text>
+                            </>
+                        )}
+                    </View>
+                )}
+
+                {selectedPlan !== 'custom' && (
                 <View>
                     <Text style={styles.sectionTitle}>1. Choisissez votre pays</Text>
                     <TouchableOpacity
@@ -695,6 +890,7 @@ export const QuickPaymentScreen: React.FC = () => {
                         </>
                     )}
                 </View>
+                )}
 
                 {errorMessage && (
                     <View style={styles.errorBox}>
@@ -703,7 +899,28 @@ export const QuickPaymentScreen: React.FC = () => {
                     </View>
                 )}
 
-                {!showOtherMethods && currentCountry.operators.length > 0 && (
+                {selectedPlan === 'custom' && !customSent && (
+                    <TouchableOpacity
+                        style={styles.payButton}
+                        activeOpacity={0.85}
+                        onPress={() => { void handleCustomRequest(); }}
+                        disabled={customSending}
+                    >
+                        <LinearGradient
+                            colors={['#8b5cf6', '#6366f1']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 0 }}
+                            style={styles.payGradient}
+                        >
+                            {customSending
+                                ? <ActivityIndicator size="small" color="#ffffff" />
+                                : <Feather name="send" size={18} color="#ffffff" />}
+                            <Text style={styles.payButtonText}>{en ? 'Send my request' : 'Envoyer ma demande'}</Text>
+                        </LinearGradient>
+                    </TouchableOpacity>
+                )}
+
+                {selectedPlan !== 'custom' && !showOtherMethods && currentCountry.operators.length > 0 && (
                     <TouchableOpacity
                         style={styles.payButton}
                         activeOpacity={0.85}
@@ -725,7 +942,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                 <>
                                     <Text style={styles.payButtonText}>
                                         {language === 'en'
-                                            ? `Pay $50 (≈ ${priceFCFA.toLocaleString(numberLocale)} CFA francs)`
+                                            ? `Pay $${priceUsd} (≈ ${priceFCFA.toLocaleString(numberLocale)} CFA francs)`
                                             : `Payer ${priceFCFA.toLocaleString(numberLocale)} FCFA`}
                                     </Text>
                                     <Feather name="check-circle" size={20} color="#ffffff" />
@@ -735,7 +952,7 @@ export const QuickPaymentScreen: React.FC = () => {
                     </TouchableOpacity>
                 )}
 
-                        {showOtherMethods && (
+                        {selectedPlan !== 'custom' && showOtherMethods && (
                             <View style={[styles.formContainer, { marginTop: 10 }]}>
                                 <Text style={styles.sectionTitle}>
                                     {language === 'en' ? 'Other payment methods' : 'Autres moyens de paiement'}
@@ -1011,7 +1228,11 @@ export const QuickPaymentScreen: React.FC = () => {
                         <View style={styles.issuedCodeIcon}>
                             <Feather name="check" size={30} color="#34d399" />
                         </View>
-                        <Text style={styles.modalTitle}>Paiement confirmé !</Text>
+                        <Text style={styles.modalTitle}>
+                            {issuedPlan === 'premium'
+                                ? en ? 'Welcome to Premium!' : 'Bienvenue en Premium !'
+                                : 'Paiement confirmé !'}
+                        </Text>
                         <Text style={styles.modalSub}>
                             Votre code d’accès personnel est activé sur cet appareil.
                         </Text>
@@ -1033,6 +1254,29 @@ export const QuickPaymentScreen: React.FC = () => {
                             </TouchableOpacity>
                         </View>
                         {codeFeedback && <Text style={styles.codeFeedback}>{codeFeedback}</Text>}
+                        {issuedPlan === 'standard' && (
+                            <TouchableOpacity activeOpacity={0.9} onPress={handleUpgradeFromSuccess} style={{ width: '100%' }}>
+                                <LinearGradient
+                                    colors={['#7c3aed', '#4f46e5']}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 1 }}
+                                    style={styles.upsellBox}
+                                >
+                                    <Feather name="zap" size={18} color="#fde68a" />
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={styles.upsellTitle}>
+                                            {en ? 'Upgrade for more videos' : 'Passez en Premium pour plus de vidéos'}
+                                        </Text>
+                                        <Text style={styles.upsellSub}>
+                                            {en
+                                                ? `Exclusive Premium videos • ${formatPlanPrice(PLANS.premium, 'en')} / month`
+                                                : `Vidéos Premium exclusives • ${formatPlanPrice(PLANS.premium, 'fr')} / mois`}
+                                        </Text>
+                                    </View>
+                                    <Feather name="arrow-right" size={16} color="#ffffff" />
+                                </LinearGradient>
+                            </TouchableOpacity>
+                        )}
                         <TouchableOpacity
                             style={styles.continueButton}
                             onPress={() => navigateTo('video')}
@@ -1098,6 +1342,172 @@ const styles = StyleSheet.create({
         maxWidth: 540,
         width: '100%',
         alignSelf: 'center',
+    },
+    plansHeading: {
+        fontSize: 14,
+        fontWeight: '700',
+        color: '#ffffff',
+        marginBottom: 10,
+    },
+    plansRow: {
+        flexDirection: 'row',
+        gap: 10,
+        marginBottom: 14,
+    },
+    plansColumn: {
+        flexDirection: 'column',
+    },
+    planCard: {
+        flex: 1,
+        position: 'relative',
+        gap: 10,
+        padding: 14,
+        paddingTop: 22,
+        borderRadius: 16,
+        borderWidth: 1.5,
+        borderColor: 'rgba(148, 163, 184, 0.22)',
+        backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    },
+    planCardStacked: {
+        flexGrow: 0,
+        flexShrink: 0,
+        flexBasis: 'auto',
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingTop: 18,
+        paddingBottom: 14,
+        paddingRight: 44,
+        marginTop: 4,
+    },
+    planCardHighlight: {
+        borderColor: 'rgba(253, 230, 138, 0.45)',
+        backgroundColor: 'rgba(76, 29, 149, 0.4)',
+    },
+    planCardActive: {
+        borderColor: '#a78bfa',
+        backgroundColor: 'rgba(91, 33, 182, 0.45)',
+    },
+    planBadge: {
+        position: 'absolute',
+        top: -9,
+        left: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 999,
+        backgroundColor: '#fde68a',
+    },
+    planBadgeText: {
+        color: '#4c1d95',
+        fontSize: 9,
+        fontWeight: '800',
+        letterSpacing: 0.4,
+    },
+    planStackedMain: {
+        flex: 1,
+        minWidth: 0,
+    },
+    planStackedPrice: {
+        alignItems: 'flex-end',
+    },
+    planPriceBlock: {
+        marginTop: 'auto',
+    },
+    planName: {
+        color: '#e2e8f0',
+        fontSize: 15,
+        fontWeight: '800',
+    },
+    planNameActive: {
+        color: '#ffffff',
+    },
+    planTagline: {
+        color: '#94a3b8',
+        fontSize: 11,
+        marginTop: 3,
+    },
+    planPrice: {
+        color: '#c4b5fd',
+        fontSize: 17,
+        fontWeight: '800',
+    },
+    planPriceActive: {
+        color: '#ffffff',
+    },
+    planUnit: {
+        color: '#94a3b8',
+        fontSize: 11,
+        fontWeight: '600',
+    },
+    planRadio: {
+        position: 'absolute',
+        top: 12,
+        right: 12,
+        width: 20,
+        height: 20,
+        borderRadius: 10,
+        borderWidth: 1.5,
+        borderColor: 'rgba(148, 163, 184, 0.5)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    planRadioActive: {
+        borderColor: '#8b5cf6',
+        backgroundColor: '#8b5cf6',
+    },
+    featureList: {
+        gap: 6,
+        marginTop: 12,
+    },
+    featureRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    featureText: {
+        color: '#e2e8f0',
+        fontSize: 13,
+    },
+    customSentBox: {
+        alignItems: 'center',
+        gap: 8,
+        paddingVertical: 10,
+    },
+    linkText: {
+        color: '#c4b5fd',
+        fontSize: 13,
+        textDecorationLine: 'underline',
+    },
+    textAreaBox: {
+        alignItems: 'flex-start',
+        minHeight: 110,
+    },
+    textArea: {
+        minHeight: 96,
+        textAlignVertical: 'top',
+        paddingTop: 10,
+    },
+    upsellBox: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        padding: 14,
+        borderRadius: 14,
+        marginTop: 16,
+        borderWidth: 1,
+        borderColor: 'rgba(253, 230, 138, 0.35)',
+    },
+    upsellTitle: {
+        color: '#ffffff',
+        fontSize: 14,
+        fontWeight: '800',
+    },
+    upsellSub: {
+        color: 'rgba(255, 255, 255, 0.82)',
+        fontSize: 12,
+        marginTop: 2,
     },
     summaryCard: {
         borderRadius: 18,

@@ -5,7 +5,7 @@ export interface LibraryVideo {
     id: string;
     title: string;
     description: string;
-    visibility: 'public' | 'members';
+    visibility: 'public' | 'members' | 'premium';
     createdAt: string;
     locked: boolean;
     coverUrl: string | null;
@@ -16,7 +16,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export async function loadVideoLibrary(includeMembers: boolean): Promise<LibraryVideo[]> {
+export type MemberPlan = 'none' | 'standard' | 'premium';
+
+export async function loadVideoLibrary(includeMembers: boolean): Promise<{ videos: LibraryVideo[]; plan: MemberPlan }> {
     const body: Record<string, string> = { action: includeMembers ? 'members' : 'public' };
     if (includeMembers) {
         const [savedCode, installationId] = await Promise.all([
@@ -58,18 +60,21 @@ export async function loadVideoLibrary(includeMembers: boolean): Promise<Library
         throw new Error('Le service vidéo a renvoyé une bibliothèque invalide.');
     }
 
-    return responseBody.videos.map((video): LibraryVideo => {
+    const plan: MemberPlan = responseBody.plan === 'premium' || responseBody.plan === 'standard'
+        ? responseBody.plan
+        : 'none';
+    const videos = responseBody.videos.map((video): LibraryVideo => {
         if (
             !isRecord(video)
             || typeof video.id !== 'string'
             || typeof video.title !== 'string'
             || typeof video.description !== 'string'
-            || (video.visibility !== 'public' && video.visibility !== 'members')
+            || (video.visibility !== 'public' && video.visibility !== 'members' && video.visibility !== 'premium')
             || typeof video.createdAt !== 'string'
             || typeof video.locked !== 'boolean'
             || (video.coverUrl !== null && typeof video.coverUrl !== 'string')
             || (video.url !== null && typeof video.url !== 'string')
-            || (video.locked && (video.visibility !== 'members' || video.url !== null))
+            || (video.locked && (video.visibility === 'public' || video.url !== null))
             || (!video.locked && typeof video.url !== 'string')
         ) {
             throw new Error('Une vidéo contient des informations invalides.');
@@ -85,4 +90,5 @@ export async function loadVideoLibrary(includeMembers: boolean): Promise<Library
             url: video.url,
         };
     });
+    return { videos, plan };
 }

@@ -31,6 +31,7 @@ export interface SasPayStatusResult {
     status?: 'completed' | 'pending' | 'failed' | 'cancelled';
     accessCode?: string;
     expiresAt?: string;
+    plan?: 'standard' | 'premium';
     error?: string;
 }
 
@@ -169,10 +170,51 @@ export async function checkSasPayPaymentStatus(
         if (typeof data?.accessCode !== 'string' || typeof data?.expiresAt !== 'string') {
             return { success: false, error: 'Le paiement est confirmé, mais le code d’accès n’a pas été retourné.' };
         }
-        return { success: true, status, accessCode: data.accessCode, expiresAt: data.expiresAt };
+        return {
+            success: true,
+            status,
+            accessCode: data.accessCode,
+            expiresAt: data.expiresAt,
+            plan: data.plan === 'premium' ? 'premium' : 'standard',
+        };
     }
 
     return { success: true, status };
+}
+
+/** Sends a custom ("sur mesure") request; the admin sees it in the dashboard. */
+export async function submitCustomRequest(params: {
+    name: string;
+    contact: string;
+    message: string;
+}): Promise<{ success: boolean; error?: string }> {
+    try {
+        const res = await fetch(supabaseUrl + '/rest/v1/rpc/submit_vip_custom_request', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                apikey: supabasePublishableKey,
+                Authorization: 'Bearer ' + supabasePublishableKey,
+            },
+            body: JSON.stringify({ p_name: params.name, p_contact: params.contact, p_message: params.message }),
+        });
+        if (res.ok) return { success: true };
+        let code = '';
+        try {
+            const body: unknown = await res.json();
+            if (typeof body === 'object' && body !== null && typeof (body as Record<string, unknown>).code === 'string') {
+                code = (body as Record<string, string>).code;
+            }
+        } catch { /* no JSON body */ }
+        return {
+            success: false,
+            error: code === '54000'
+                ? 'Une demande a déjà été envoyée. Réessayez dans quelques minutes.'
+                : 'Impossible d’envoyer la demande. Vérifiez les champs et réessayez.',
+        };
+    } catch {
+        return { success: false, error: 'Impossible de joindre le serveur. Vérifiez votre connexion.' };
+    }
 }
 
 export function isValidTogoMobileNumber(phone: string): boolean {

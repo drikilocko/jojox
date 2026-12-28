@@ -67,6 +67,7 @@ Deno.serve(async (request) => {
         return jsonResponse({ error: 'Invalid video access request.' }, 400);
     }
 
+    let plan: 'none' | 'standard' | 'premium' = 'none';
     if (payload.action === 'members') {
         if (
             typeof payload.code !== 'string'
@@ -77,7 +78,7 @@ Deno.serve(async (request) => {
             return jsonResponse({ error: 'An active membership is required.' }, 403);
         }
 
-        const accessResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/redeem_vip_access_code`, {
+        const accessResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/redeem_vip_access`, {
             method: 'POST',
             headers: getSupabaseHeaders(serviceRoleKey),
             body: JSON.stringify({
@@ -90,10 +91,15 @@ Deno.serve(async (request) => {
             return jsonResponse({ error: 'Unable to verify VIP access.' }, 503);
         }
 
-        const expiry: unknown = await accessResponse.json();
-        if (typeof expiry !== 'string' || Date.parse(expiry) <= Date.now()) {
+        const access: unknown = await accessResponse.json();
+        if (
+            !isRecord(access)
+            || typeof access.expiresAt !== 'string'
+            || Date.parse(access.expiresAt) <= Date.now()
+        ) {
             return jsonResponse({ error: 'An active membership is required.' }, 403);
         }
+        plan = access.plan === 'premium' ? 'premium' : 'standard';
     }
 
     const query = new URLSearchParams({
@@ -122,13 +128,16 @@ Deno.serve(async (request) => {
             || typeof video.description !== 'string'
             || typeof video.object_path !== 'string'
             || (video.cover_path !== null && typeof video.cover_path !== 'string')
-            || (video.visibility !== 'public' && video.visibility !== 'members')
+            || (video.visibility !== 'public' && video.visibility !== 'members' && video.visibility !== 'premium')
             || typeof video.created_at !== 'string'
         ) {
             return jsonResponse({ error: 'Invalid video metadata.' }, 502);
         }
 
-        const locked = payload.action === 'public' && video.visibility === 'members';
+        // Public videos are open to all; members videos need any plan; premium
+        // videos need the Premium plan.
+        const locked = (video.visibility === 'members' && plan === 'none')
+            || (video.visibility === 'premium' && plan !== 'premium');
         let coverUrl: string | null = null;
         let url: string | null = null;
         try {
@@ -145,7 +154,9 @@ Deno.serve(async (request) => {
 
         result.push({
             id: video.id,
-            title: locked ? 'Contenu réservé aux membres' : video.title,
+            title: locked
+                ? video.visibility === 'premium' ? 'Contenu Premium' : 'Contenu réservé aux membres'
+                : video.title,
             description: locked ? '' : video.description,
             visibility: video.visibility,
             createdAt: video.created_at,
@@ -155,5 +166,5 @@ Deno.serve(async (request) => {
         });
     }
 
-    return jsonResponse({ videos: result }, 200);
+    return jsonResponse({ videos: result, plan }, 200);
 });

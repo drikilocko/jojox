@@ -9,10 +9,24 @@ interface RecentPayment {
     paidAt: string;
     expiresAt: string | null;
     active: boolean;
+    plan?: 'standard' | 'premium';
+    amountXof?: number;
+}
+
+interface CustomRequest {
+    id: string;
+    name: string;
+    contact: string;
+    message: string;
+    handled: boolean;
+    createdAt: string;
 }
 
 interface VipStats {
     priceXof: number;
+    premiumPriceXof?: number;
+    activePremium?: number;
+    openRequests?: number;
     activeSubscribers: number;
     activePaid: number;
     activeCodes: number;
@@ -41,23 +55,29 @@ const demoStats = (): VipStats => {
     const payments = [0.2, 0.9, 1.5, 2.4, 3.1, 5.6, 8.2, 12.5, 21, 33].map((daysAgo, index) => {
         const paidAt = now - daysAgo * DAY;
         const expiresAt = paidAt + 30 * DAY;
+        const premium = index % 3 === 1;
         return {
-            orderId: `PASS-DEMO-${index}`,
+            orderId: `${premium ? 'PREM' : 'PASS'}-DEMO-${index}`,
             paidAt: new Date(paidAt).toISOString(),
             expiresAt: new Date(expiresAt).toISOString(),
             active: expiresAt > now,
+            plan: premium ? 'premium' as const : 'standard' as const,
+            amountXof: premium ? 50000 : 30500,
         };
     });
     return {
         priceXof: 30500,
+        premiumPriceXof: 50000,
+        activePremium: 4,
+        openRequests: 2,
         activeSubscribers: 12,
         activePaid: 9,
         activeCodes: 3,
         paidTotal: 14,
         paidThisMonth: 8,
         paidLast7Days: 6,
-        revenueTotalXof: 14 * 30500,
-        revenueThisMonthXof: 8 * 30500,
+        revenueTotalXof: 10 * 30500 + 4 * 50000,
+        revenueThisMonthXof: 5 * 30500 + 3 * 50000,
         codesUnused: 4,
         codesUsed: 3,
         recentPayments: payments,
@@ -95,6 +115,11 @@ const formatTime = (value: string, language: 'fr' | 'en') =>
 
 type IconName = React.ComponentProps<typeof Feather>['name'];
 
+const demoRequests = (): CustomRequest[] => [
+    { id: 'demo-1', name: 'Awa', contact: '+228 90 00 00 00', message: 'Je voudrais une vidéo personnalisée pour un anniversaire.', handled: false, createdAt: new Date(Date.now() - 2 * 3600000).toISOString() },
+    { id: 'demo-2', name: 'Kofi', contact: 'kofi@example.com', message: 'Est-ce possible d’avoir un appel vidéo privé ?', handled: false, createdAt: new Date(Date.now() - 26 * 3600000).toISOString() },
+];
+
 /** Sizes for the always-landscape layout: the two sections stay side by side and shrink on small screens. */
 const sizing = (width: number) => {
     if (width < 480) return { pad: 8, gap: 6, hero: 24, value: 14, label: 8, text: 10, title: 13, icon: 10, short: true };
@@ -116,6 +141,42 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
     const tiny = panelWidth < 260;
     const [showAll, setShowAll] = useState(false);
     const [selected, setSelected] = useState<RecentPayment | null>(null);
+    const [requestsOpen, setRequestsOpen] = useState(false);
+    const [requests, setRequests] = useState<CustomRequest[] | null>(null);
+    const [requestsError, setRequestsError] = useState<string | null>(null);
+
+    const amountOf = (payment: RecentPayment) =>
+        payment.amountXof ?? (payment.plan === 'premium' ? stats?.premiumPriceXof ?? 50000 : stats?.priceXof ?? 30500);
+
+    const openRequests = async () => {
+        setRequestsOpen(true);
+        setRequestsError(null);
+        if (demo) {
+            setRequests((current) => current ?? demoRequests());
+            return;
+        }
+        const { data, error: rpcError } = await supabase.rpc('vip_admin_custom_requests');
+        if (rpcError) {
+            setRequestsError(rpcError.code === 'PGRST202'
+                ? t('Les demandes ne sont pas encore installées : exécute supabase/plans.sql.', 'Requests are not installed yet: run supabase/plans.sql.')
+                : rpcError.message);
+            setRequests([]);
+        } else {
+            setRequests((data as CustomRequest[]) ?? []);
+        }
+    };
+
+    const toggleHandled = async (request: CustomRequest) => {
+        const next = !request.handled;
+        setRequests((list) => list?.map((item) => item.id === request.id ? { ...item, handled: next } : item) ?? null);
+        setStats((current) => current ? { ...current, openRequests: Math.max(0, (current.openRequests ?? 0) + (next ? -1 : 1)) } : current);
+        if (demo) return;
+        const { error: rpcError } = await supabase.rpc('vip_admin_set_request_handled', { p_id: request.id, p_handled: next });
+        if (rpcError) {
+            setRequestsError(rpcError.message);
+            setRequests((list) => list?.map((item) => item.id === request.id ? { ...item, handled: !next } : item) ?? null);
+        }
+    };
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -145,7 +206,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
             icon: 'users',
             label: t('Abonnés', 'Active'),
             value: String(stats.activeSubscribers),
-            detail: t(`${stats.activePaid} payés · ${stats.activeCodes} code`, `${stats.activePaid} paid · ${stats.activeCodes} code`),
+            detail: t(`${stats.activePremium ?? 0} premium · ${stats.activeCodes} code`, `${stats.activePremium ?? 0} premium · ${stats.activeCodes} code`),
             accent: '#a78bfa',
         },
         {
@@ -251,7 +312,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                             <Text style={panelTitle} numberOfLines={1}>{t('Derniers paiements', 'Latest payments')}</Text>
                             {!narrow && (
                                 <Text style={[styles.unitPrice, { fontSize: sz.label }]} numberOfLines={1}>
-                                    {formatMoney(stats.priceXof, language)} / {t('pass', 'pass')}
+                                    {formatMoney(stats.priceXof, language)} · {formatMoney(stats.premiumPriceXof ?? 50000, language)}
                                 </Text>
                             )}
                         </View>
@@ -284,9 +345,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                                                     : t('Expiré', 'Expired')}
                                             </Text>
                                         </View>
-                                        <Text style={[styles.payAmount, { fontSize: sz.text }]} numberOfLines={1}>
-                                            {formatMoney(stats.priceXof, language, sz.short || narrow)}
-                                        </Text>
+                                        <View style={styles.payRight}>
+                                            <Text style={[styles.payAmount, { fontSize: sz.text }]} numberOfLines={1}>
+                                                {formatMoney(amountOf(payment), language, sz.short || narrow)}
+                                            </Text>
+                                            {payment.plan === 'premium' && (
+                                                <Text style={[styles.premiumTag, { fontSize: sz.label - 1 }]}>PREMIUM</Text>
+                                            )}
+                                        </View>
                                         <Feather name="chevron-right" size={sz.icon} color="#64748b" />
                                     </Pressable>
                                 ))}
@@ -303,6 +369,66 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                     </View>
                 </View>
             )}
+
+            {stats && (
+                <TouchableOpacity
+                    style={[styles.requestsBar, { padding: sz.pad, gap: sz.gap }]}
+                    onPress={() => { void openRequests(); }}
+                    activeOpacity={0.85}
+                >
+                    <Feather name="message-circle" size={sz.icon + 2} color="#fde68a" />
+                    <Text style={[styles.requestsText, { fontSize: sz.text + 1 }]} numberOfLines={1}>
+                        {t('Demandes sur mesure', 'Custom requests')}
+                    </Text>
+                    {(stats.openRequests ?? 0) > 0 && (
+                        <View style={styles.requestsBadge}>
+                            <Text style={[styles.requestsBadgeText, { fontSize: sz.label }]}>
+                                {t(`${stats.openRequests} nouvelle(s)`, `${stats.openRequests} new`)}
+                            </Text>
+                        </View>
+                    )}
+                    <Feather name="chevron-right" size={sz.icon + 2} color="#94a3b8" />
+                </TouchableOpacity>
+            )}
+
+            {/* Pop-up : demandes sur mesure */}
+            <Modal visible={requestsOpen} transparent animationType="fade" onRequestClose={() => setRequestsOpen(false)}>
+                <Pressable style={styles.backdrop} onPress={() => setRequestsOpen(false)}>
+                    <Pressable style={[styles.sheet, styles.sheetWide]} onPress={() => undefined}>
+                        <View style={styles.sheetHead}>
+                            <Text style={styles.sheetTitle}>{t('Demandes sur mesure', 'Custom requests')}</Text>
+                            <TouchableOpacity onPress={() => setRequestsOpen(false)} accessibilityLabel={t('Fermer', 'Close')} style={styles.close}>
+                                <Feather name="x" size={18} color="#ffffff" />
+                            </TouchableOpacity>
+                        </View>
+                        {requestsError && <Text style={[styles.error, { fontSize: 13 }]}>{requestsError}</Text>}
+                        {requests === null ? (
+                            <ActivityIndicator color="#a78bfa" />
+                        ) : requests.length === 0 ? (
+                            <Text style={[styles.empty, { fontSize: 13 }]}>{t('Aucune demande pour l’instant.', 'No requests yet.')}</Text>
+                        ) : (
+                            <ScrollView style={styles.sheetList}>
+                                {requests.map((request, index) => (
+                                    <View key={request.id} style={[styles.requestRow, index > 0 && styles.payRowBorder, request.handled && { opacity: 0.55 }]}>
+                                        <View style={styles.requestHead}>
+                                            <Text style={styles.requestName} selectable>{request.name}</Text>
+                                            <Text style={styles.payTime}>{formatDay(request.createdAt, language)} {formatTime(request.createdAt, language)}</Text>
+                                        </View>
+                                        <Text style={styles.requestContact} selectable>{request.contact}</Text>
+                                        <Text style={styles.requestMessage} selectable>{request.message}</Text>
+                                        <TouchableOpacity style={styles.handledButton} onPress={() => { void toggleHandled(request); }}>
+                                            <Feather name={request.handled ? 'rotate-ccw' : 'check'} size={13} color="#ffffff" />
+                                            <Text style={styles.handledText}>
+                                                {request.handled ? t('Remettre en attente', 'Mark as open') : t('Marquer comme traitée', 'Mark as handled')}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                ))}
+                            </ScrollView>
+                        )}
+                    </Pressable>
+                </Pressable>
+            </Modal>
 
             {/* Pop-up : tous les derniers paiements */}
             <Modal visible={showAll && !!stats} transparent animationType="fade" onRequestClose={() => setShowAll(false)}>
@@ -338,7 +464,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                                                 : t('Expiré', 'Expired')}
                                         </Text>
                                     </View>
-                                    <Text style={[styles.payAmount, { fontSize: 14 }]}>{formatMoney(stats.priceXof, language)}</Text>
+                                    <View style={styles.payRight}>
+                                        <Text style={[styles.payAmount, { fontSize: 14 }]}>{formatMoney(amountOf(payment), language)}</Text>
+                                        {payment.plan === 'premium' && <Text style={[styles.premiumTag, { fontSize: 9 }]}>PREMIUM</Text>}
+                                    </View>
                                     <Feather name="chevron-right" size={14} color="#64748b" />
                                 </Pressable>
                             ))}
@@ -360,13 +489,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                                 : 0;
                             const lines: Array<[string, string]> = [
                                 [t('Montant', 'Amount'), language === 'en'
-                                    ? `${formatMoney(stats.priceXof, 'en')} (${formatMoney(stats.priceXof, 'fr')})`
-                                    : formatMoney(stats.priceXof, 'fr')],
+                                    ? `${formatMoney(amountOf(selected), 'en')} (${formatMoney(amountOf(selected), 'fr')})`
+                                    : formatMoney(amountOf(selected), 'fr')],
                                 [t('Payé le', 'Paid on'), `${new Date(selected.paidAt).toLocaleDateString(language === 'en' ? 'en-GB' : 'fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })} · ${formatTime(selected.paidAt, language)}`],
                                 [t('Accès jusqu’au', 'Access until'), selected.expiresAt
                                     ? new Date(selected.expiresAt).toLocaleDateString(language === 'en' ? 'en-GB' : 'fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })
                                     : '—'],
-                                [t('Formule', 'Plan'), t('Pass VIP 30 jours', '30-day VIP pass')],
+                                [t('Formule', 'Plan'), selected.plan === 'premium'
+                                    ? t('Premium · 30 jours', 'Premium · 30 days')
+                                    : t('Standard · 30 jours', 'Standard · 30 days')],
                                 [t('Référence', 'Reference'), selected.orderId],
                             ];
                             return (
@@ -712,5 +843,78 @@ const styles = StyleSheet.create({
         color: '#ffffff',
         fontWeight: '700',
         fontVariant: ['tabular-nums'],
+    },
+    payRight: {
+        alignItems: 'flex-end',
+        gap: 2,
+    },
+    premiumTag: {
+        color: '#fbbf24',
+        fontWeight: '800',
+        letterSpacing: 0.5,
+    },
+    requestsBar: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: 'rgba(253, 230, 138, 0.25)',
+        backgroundColor: 'rgba(76, 29, 149, 0.25)',
+    },
+    requestsText: {
+        flex: 1,
+        color: '#ffffff',
+        fontWeight: '700',
+    },
+    requestsBadge: {
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 999,
+        backgroundColor: '#fde68a',
+    },
+    requestsBadgeText: {
+        color: '#4c1d95',
+        fontWeight: '800',
+    },
+    requestRow: {
+        paddingVertical: 12,
+        gap: 5,
+    },
+    requestHead: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 8,
+    },
+    requestName: {
+        color: '#ffffff',
+        fontSize: 14,
+        fontWeight: '800',
+    },
+    requestContact: {
+        color: '#c4b5fd',
+        fontSize: 13,
+        fontWeight: '600',
+    },
+    requestMessage: {
+        color: '#e2e8f0',
+        fontSize: 13,
+        lineHeight: 19,
+    },
+    handledButton: {
+        alignSelf: 'flex-start',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 8,
+        backgroundColor: 'rgba(109, 92, 232, 0.6)',
+    },
+    handledText: {
+        color: '#ffffff',
+        fontSize: 12,
+        fontWeight: '700',
     },
 });

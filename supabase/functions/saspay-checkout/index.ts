@@ -1,7 +1,14 @@
 // VIP payments use SasPay Softpay directly; the selected network is sent to
 // SasPay and the secret key remains in Supabase.
 const DEFAULT_API_BASE_URL = 'https://api.saspay.me/api/v1';
-const SUBSCRIPTION_AMOUNT_XOF = 30500;
+// Plans: the order id prefix decides the plan and its exact price.
+const PLANS = {
+    PASS: { plan: 'standard', amountXof: 30500, label: 'Pass Videos VIP 30 jours' },
+    PREM: { plan: 'premium', amountXof: 50000, label: 'Pass Videos Premium 30 jours' },
+} as const;
+type PlanPrefix = keyof typeof PLANS;
+const planFor = (orderId: string) => PLANS[orderId.slice(0, 4) as PlanPrefix];
+const amountFor = (orderId: string): number => planFor(orderId).amountXof;
 const CURRENCY = 'XOF';
 
 const NETWORKS: Record<string, { country: string; dialCode: string; otpRequired?: boolean }> = {
@@ -23,7 +30,7 @@ const NETWORKS: Record<string, { country: string; dialCode: string; otpRequired?
     celtiis_bj:   { country: 'BJ', dialCode: '229' },
 };
 
-const ORDER_ID_PATTERN = /^PASS-[0-9]{1,20}$/;
+const ORDER_ID_PATTERN = /^(PASS|PREM)-[0-9]{1,20}$/;
 const PAYMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SESSION_LIST_MAX_PAGES = 20;
 const corsHeaders = {
@@ -39,7 +46,7 @@ const jsonResp = (body: Rec, status: number) =>
 const isRec = (value: unknown): value is Rec =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 const unwrapData = (body: unknown): unknown => isRec(body) && isRec(body.data) ? body.data : body;
-const descriptionFor = (orderId: string) => `Pass Videos VIP 30 jours - Zone de Papy (${orderId})`;
+const descriptionFor = (orderId: string) => `${planFor(orderId).label} - Zone de Papy (${orderId})`;
 const hideProviderName = (message: string): string =>
     message.replace(/\b(?:saspay\s+softpay|saspay|softpay)\b/gi, 'le service de paiement');
 
@@ -170,7 +177,7 @@ const handleCheckStatus = async (payload: Rec): Promise<Response> => {
     if (status !== 'completed') return jsonResp({ status }, 200);
 
     if (
-        Number(transaction.requested_amount) !== SUBSCRIPTION_AMOUNT_XOF
+        Number(transaction.requested_amount) !== amountFor(orderId)
         || transaction.currency !== CURRENCY
         || transaction.description !== descriptionFor(orderId)
     ) {
@@ -180,7 +187,7 @@ const handleCheckStatus = async (payload: Rec): Promise<Response> => {
 
     try {
         const access = await issueVipAccessCode(orderId);
-        return jsonResp({ status, accessCode: access.code, expiresAt: access.expiresAt }, 200);
+        return jsonResp({ status, accessCode: access.code, expiresAt: access.expiresAt, plan: planFor(orderId).plan }, 200);
     } catch (error) {
         console.error('Unable to issue the paid VIP access code.', error);
         return jsonResp({ error: 'Paiement confirmé, mais le code d’accès n’a pas pu être créé. Réessayez la vérification.' }, 503);
@@ -209,12 +216,12 @@ const handleInitiate = async (payload: Rec): Promise<Response> => {
     }
 
     const body: Rec = {
-        amount: SUBSCRIPTION_AMOUNT_XOF.toFixed(2),
+        amount: amountFor(orderId).toFixed(2),
         currency: CURRENCY,
         country: selectedNetwork.country,
         network,
         description: descriptionFor(orderId),
-        metadata: { order_id: orderId, purchase_type: 'subscription' },
+        metadata: { order_id: orderId, purchase_type: 'subscription', plan: planFor(orderId).plan },
         customer: {
             email: Deno.env.get('SASPAY_CUSTOMER_EMAIL') || 'vip@zonedepapy.com',
             first_name: 'Client',
@@ -251,7 +258,7 @@ const handleInitiate = async (payload: Rec): Promise<Response> => {
         message: typeof data.message === 'string'
             ? hideProviderName(data.message)
             : 'Demande envoyée. Validez sur votre téléphone.',
-        amountXOF: SUBSCRIPTION_AMOUNT_XOF,
+        amountXOF: amountFor(orderId),
         checkoutUrl: typeof data.checkout_url === 'string' && data.checkout_url.startsWith('https://')
             ? data.checkout_url
             : null,
@@ -276,7 +283,7 @@ const isSasPayCheckoutUrl = (value: unknown): value is string => {
 };
 
 const sessionMatchesVipOrder = (session: Rec, orderId: string): boolean =>
-    Number(session.amount) === SUBSCRIPTION_AMOUNT_XOF
+    Number(session.amount) === amountFor(orderId)
     && session.currency === CURRENCY
     && session.description === descriptionFor(orderId)
     && isRec(session.metadata)
@@ -386,7 +393,7 @@ const handleCreateHostedVipCheckout = async (payload: Rec): Promise<Response> =>
         response = await callSasPay('/checkout-sessions/', {
             method: 'POST',
             body: JSON.stringify({
-                amount: SUBSCRIPTION_AMOUNT_XOF.toFixed(2),
+                amount: amountFor(orderId).toFixed(2),
                 currency: CURRENCY,
                 ...(country ? { country } : {}),
                 description: descriptionFor(orderId),
@@ -395,6 +402,7 @@ const handleCreateHostedVipCheckout = async (payload: Rec): Promise<Response> =>
                 metadata: {
                     order_id: orderId,
                     purchase_type: 'vip_subscription',
+                    plan: planFor(orderId).plan,
                     ...(country ? { country_code: country } : {}),
                 },
             }),
@@ -465,7 +473,7 @@ const handleCheckHostedVipCheckout = async (payload: Rec): Promise<Response> => 
 
         try {
             const access = await issueVipAccessCode(orderId);
-            return jsonResp({ status: 'completed', accessCode: access.code, expiresAt: access.expiresAt }, 200);
+            return jsonResp({ status: 'completed', accessCode: access.code, expiresAt: access.expiresAt, plan: planFor(orderId).plan }, 200);
         } catch (error) {
             console.error('Unable to issue the paid VIP access code.', error);
             return jsonResp({ error: 'Paiement confirmé, mais le code d’accès n’a pas pu être créé. Réessayez la vérification.' }, 503);

@@ -5,6 +5,7 @@ import {
     recordPaidAccessActivity,
     restorePaidAccess,
 } from '../lib/access';
+import type { PlanId } from '../lib/plans';
 
 export type ScreenName = 'admin' | 'gate' | 'quick-payment' | 'video' | 'free-preview';
 
@@ -13,6 +14,9 @@ interface VipContextType {
     navigateTo: (screen: ScreenName) => void;
     lockSite: () => Promise<void>;
     isSiteUnlocked: boolean;
+    /** Plan preselected on the payment page (e.g. after an "Upgrade" tap). */
+    paymentPlan: PlanId;
+    setPaymentPlan: (plan: PlanId) => void;
 }
 
 const VipContext = createContext<VipContextType | undefined>(undefined);
@@ -22,6 +26,7 @@ const isAdminPath = () =>
 
 export const VipProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [isSiteUnlocked, setIsSiteUnlocked] = useState(false);
+    const [paymentPlan, setPaymentPlan] = useState<PlanId>('standard');
     const [activeScreen, setActiveScreen] = useState<ScreenName>(() => (isAdminPath() ? 'admin' : 'gate'));
 
     useEffect(() => {
@@ -158,7 +163,7 @@ export const VipProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     return (
-        <VipContext.Provider value={{ activeScreen, navigateTo, lockSite, isSiteUnlocked }}>
+        <VipContext.Provider value={{ activeScreen, navigateTo, lockSite, isSiteUnlocked, paymentPlan, setPaymentPlan }}>
             {children}
         </VipContext.Provider>
     );

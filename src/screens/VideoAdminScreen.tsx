@@ -18,7 +18,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { AdminDashboard } from '../components/AdminDashboard';
 import { supabase, supabasePublishableKey, supabaseUrl } from '../lib/supabase';
 
-type VideoVisibility = 'public' | 'members';
+type VideoVisibility = 'public' | 'members' | 'premium';
 
 interface AdminVideo {
     id: string;
@@ -70,7 +70,7 @@ async function fetchAdminVideos(): Promise<AdminVideo[]> {
             || typeof row.description !== 'string'
             || typeof row.object_path !== 'string'
             || (row.cover_path !== null && typeof row.cover_path !== 'string')
-            || (row.visibility !== 'public' && row.visibility !== 'members')
+            || (row.visibility !== 'public' && row.visibility !== 'members' && row.visibility !== 'premium')
             || typeof row.created_at !== 'string'
         ) {
             throw new Error('Une vidéo contient des informations invalides.');
@@ -721,10 +721,10 @@ export const VideoAdminScreen: React.FC = () => {
                                         </View>
                                         <View style={[
                                             styles.visibilityPill,
-                                            video.visibility === 'public' ? styles.publicPill : styles.membersPill,
+                                            video.visibility === 'public' ? styles.publicPill : video.visibility === 'premium' ? styles.premiumPill : styles.membersPill,
                                         ]}>
                                             <Text style={styles.visibilityPillText}>
-                                                {video.visibility === 'public' ? 'PUBLIC' : t('MEMBRES', 'MEMBERS')}
+                                                {video.visibility === 'public' ? 'PUBLIC' : video.visibility === 'premium' ? 'PREMIUM' : t('MEMBRES', 'MEMBERS')}
                                             </Text>
                                         </View>
                                         <LinearGradient
@@ -936,14 +936,14 @@ export const VideoAdminScreen: React.FC = () => {
                                     />
                                     <Text style={styles.label}>{t('Qui peut la voir ?', 'Who can watch it?')}</Text>
                                     <View style={styles.visibilityRow}>
-                                        {(['public', 'members'] as const).map((value) => (
+                                        {(['public', 'members', 'premium'] as const).map((value) => (
                                             <TouchableOpacity
                                                 key={value}
                                                 style={[styles.visibilityButton, visibility === value && styles.visibilitySelected]}
                                                 onPress={() => setVisibility(value)}
                                             >
                                                 <Text style={styles.visibilityText}>
-                                                    {value === 'public' ? t('Tout le monde', 'Everyone') : t('Membres VIP', 'VIP members')}
+                                                    {value === 'public' ? t('Tout le monde', 'Everyone') : value === 'premium' ? t('Premium', 'Premium') : t('Membres VIP', 'VIP members')}
                                                 </Text>
                                             </TouchableOpacity>
                                         ))}
@@ -951,7 +951,9 @@ export const VideoAdminScreen: React.FC = () => {
                                     <Text style={styles.muted}>
                                         {visibility === 'public'
                                             ? t('Cette vidéo sera visible gratuitement.', 'This video will be available to everyone.')
-                                            : t('Cette vidéo sera réservée aux membres VIP.', 'This video will be reserved for VIP members.')}
+                                            : visibility === 'premium'
+                                                ? t('Cette vidéo sera réservée aux membres Premium (50 000 FCFA). Les membres Standard la verront floutée avec « Passer Premium ».', 'This video will be reserved for Premium members. Standard members see it blurred with an Upgrade button.')
+                                                : t('Cette vidéo sera réservée aux membres VIP.', 'This video will be reserved for VIP members.')}
                                     </Text>
                                 </View>
                             )}
@@ -968,7 +970,7 @@ export const VideoAdminScreen: React.FC = () => {
                                     <Text style={styles.reviewTitle}>{title.trim() || t('Sans titre', 'Untitled')}</Text>
                                     <Text style={styles.muted}>{description.trim() || t('Aucune description', 'No description')}</Text>
                                     <Text style={styles.visibilityStatus}>
-                                        {visibility === 'public' ? t('Visible gratuitement', 'Available to everyone') : t('Réservée aux membres VIP', 'Reserved for VIP members')}
+                                        {visibility === 'public' ? t('Visible gratuitement', 'Available to everyone') : visibility === 'premium' ? t('Réservée aux membres Premium', 'Reserved for Premium members') : t('Réservée aux membres VIP', 'Reserved for VIP members')}
                                     </Text>
                                     <Text style={styles.muted}>
                                         Fichier : {selectedFile?.name} · {selectedFile ? formatMegabytes(selectedFile.size) : '0'} Mo
@@ -1091,14 +1093,14 @@ export const VideoAdminScreen: React.FC = () => {
                         />
                         <Text style={styles.label}>{t('Visibilité', 'Visibility')}</Text>
                         <View style={styles.visibilityRow}>
-                            {(['public', 'members'] as const).map((value) => (
+                            {(['public', 'members', 'premium'] as const).map((value) => (
                                 <TouchableOpacity
                                     key={value}
                                     style={[styles.visibilityButton, editVisibility === value && styles.visibilitySelected]}
                                     onPress={() => setEditVisibility(value)}
                                 >
                                     <Text style={styles.visibilityText}>
-                                        {value === 'public' ? t('Tout le monde', 'Everyone') : t('Membres VIP', 'VIP members')}
+                                        {value === 'public' ? t('Tout le monde', 'Everyone') : value === 'premium' ? t('Premium', 'Premium') : t('Membres VIP', 'VIP members')}
                                     </Text>
                                 </TouchableOpacity>
                             ))}
@@ -1432,6 +1434,9 @@ const styles = StyleSheet.create({
     },
     publicPill: {
         backgroundColor: 'rgba(5, 150, 105, 0.92)',
+    },
+    premiumPill: {
+        backgroundColor: 'rgba(217, 119, 6, 0.95)',
     },
     membersPill: {
         backgroundColor: 'rgba(109, 92, 232, 0.94)',

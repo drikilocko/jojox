@@ -11,15 +11,21 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useVip } from '../context/VipContext';
-import { LibraryVideo, loadVideoLibrary } from '../lib/videoLibrary';
+import { LinearGradient } from 'expo-linear-gradient';
+import { LibraryVideo, loadVideoLibrary, MemberPlan } from '../lib/videoLibrary';
+import { useLanguage } from '../context/LanguageContext';
+import { PLANS, formatPlanPrice } from '../lib/plans';
 
 interface VideoLibraryScreenProps {
     previewOnly?: boolean;
 }
 
 export const VideoLibraryScreen: React.FC<VideoLibraryScreenProps> = ({ previewOnly = false }) => {
-    const { navigateTo, lockSite } = useVip();
+    const { navigateTo, lockSite, setPaymentPlan } = useVip();
+    const { language } = useLanguage();
+    const en = language === 'en';
     const [videos, setVideos] = useState<LibraryVideo[]>([]);
+    const [plan, setPlan] = useState<MemberPlan>('none');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -27,7 +33,9 @@ export const VideoLibraryScreen: React.FC<VideoLibraryScreenProps> = ({ previewO
         setLoading(true);
         setError(null);
         try {
-            setVideos(await loadVideoLibrary(!previewOnly));
+            const library = await loadVideoLibrary(!previewOnly);
+            setVideos(library.videos);
+            setPlan(library.plan);
         } catch (loadError: unknown) {
             setError(loadError instanceof Error ? loadError.message : 'Impossible de charger les vidéos.');
             setVideos([]);
@@ -39,6 +47,12 @@ export const VideoLibraryScreen: React.FC<VideoLibraryScreenProps> = ({ previewO
     useEffect(() => {
         void refresh();
     }, [refresh]);
+
+    const goToPlan = (target: 'standard' | 'premium') => {
+        setPaymentPlan(target);
+        navigateTo('quick-payment');
+    };
+    const premiumLockedCount = videos.filter((video) => video.locked && video.visibility === 'premium').length;
 
     return (
         <ScrollView contentContainerStyle={styles.page}>
@@ -61,9 +75,42 @@ export const VideoLibraryScreen: React.FC<VideoLibraryScreenProps> = ({ previewO
                 </TouchableOpacity>
             </View>
 
+            {!previewOnly && plan !== 'premium' && (
+                <TouchableOpacity activeOpacity={0.9} onPress={() => goToPlan('premium')}>
+                    <LinearGradient
+                        colors={['#7c3aed', '#4f46e5']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.upsell}
+                    >
+                        <View style={styles.upsellIcon}>
+                            <Feather name="zap" size={20} color="#fde68a" />
+                        </View>
+                        <View style={styles.upsellText}>
+                            <Text style={styles.upsellTitle}>
+                                {en ? 'Upgrade for more videos' : 'Passez en Premium pour plus de vidéos'}
+                            </Text>
+                            <Text style={styles.upsellSub}>
+                                {premiumLockedCount > 0
+                                    ? en
+                                        ? `${premiumLockedCount} Premium video${premiumLockedCount > 1 ? 's' : ''} waiting for you • ${formatPlanPrice(PLANS.premium, 'en')} / month`
+                                        : `${premiumLockedCount} vidéo${premiumLockedCount > 1 ? 's' : ''} Premium vous attend${premiumLockedCount > 1 ? 'ent' : ''} • ${formatPlanPrice(PLANS.premium, 'fr')} / mois`
+                                    : en
+                                        ? `Exclusive Premium videos • ${formatPlanPrice(PLANS.premium, 'en')} / month`
+                                        : `Vidéos Premium exclusives • ${formatPlanPrice(PLANS.premium, 'fr')} / mois`}
+                            </Text>
+                        </View>
+                        <View style={styles.upsellCta}>
+                            <Text style={styles.upsellCtaText}>{en ? 'Upgrade' : 'Passer Premium'}</Text>
+                            <Feather name="arrow-right" size={14} color="#4c1d95" />
+                        </View>
+                    </LinearGradient>
+                </TouchableOpacity>
+            )}
+
             {!previewOnly && (
-                <TouchableOpacity style={styles.renewButton} onPress={() => navigateTo('quick-payment')}>
-                    <Text style={styles.renewText}>Renouveler mon accès</Text>
+                <TouchableOpacity style={styles.renewButton} onPress={() => goToPlan(plan === 'premium' ? 'premium' : 'standard')}>
+                    <Text style={styles.renewText}>{en ? 'Renew my access' : 'Renouveler mon accès'}</Text>
                     <Feather name="arrow-right" size={16} color="#ffffff" />
                 </TouchableOpacity>
             )}
@@ -91,7 +138,11 @@ export const VideoLibraryScreen: React.FC<VideoLibraryScreenProps> = ({ previewO
                     {videos.map((video) => (
                         <View key={video.id} style={styles.card}>
                             {video.locked ? (
-                                <View style={styles.lockedCover}>
+                                <TouchableOpacity
+                                    style={styles.lockedCover}
+                                    activeOpacity={0.85}
+                                    onPress={() => goToPlan(video.visibility === 'premium' ? 'premium' : 'standard')}
+                                >
                                     {video.coverUrl ? (
                                         <ImageBackground
                                             source={{ uri: video.coverUrl }}
@@ -103,11 +154,17 @@ export const VideoLibraryScreen: React.FC<VideoLibraryScreenProps> = ({ previewO
                                         <View style={styles.lockedCoverFallback} />
                                     )}
                                     <View style={styles.lockOverlay}>
-                                        <Feather name="lock" size={24} color="#ffffff" />
-                                        <Text style={styles.lockedLabel}>APERÇU FLOUTÉ</Text>
-                                        <Text style={styles.lockedText}>Réservé aux membres</Text>
+                                        <Feather name={video.visibility === 'premium' ? 'zap' : 'lock'} size={24} color={video.visibility === 'premium' ? '#fde68a' : '#ffffff'} />
+                                        <Text style={styles.lockedLabel}>
+                                            {video.visibility === 'premium' ? 'PREMIUM' : en ? 'BLURRED PREVIEW' : 'APERÇU FLOUTÉ'}
+                                        </Text>
+                                        <Text style={styles.lockedText}>
+                                            {video.visibility === 'premium'
+                                                ? en ? 'Upgrade to Premium to watch' : 'Passez en Premium pour la voir'
+                                                : en ? 'Members only' : 'Réservé aux membres'}
+                                        </Text>
                                     </View>
-                                </View>
+                                </TouchableOpacity>
                             ) : Platform.OS === 'web' && video.url
                                 ? React.createElement('video', {
                                     src: video.url,
@@ -130,7 +187,7 @@ export const VideoLibraryScreen: React.FC<VideoLibraryScreenProps> = ({ previewO
                             )}
                             {!previewOnly && (
                                 <Text style={styles.visibility}>
-                                    {video.visibility === 'public' ? 'PUBLIC' : 'MEMBRES'}
+                                    {video.visibility === 'public' ? 'PUBLIC' : video.visibility === 'premium' ? 'PREMIUM' : en ? 'MEMBERS' : 'MEMBRES'}
                                 </Text>
                             )}
                         </View>
@@ -190,6 +247,53 @@ const styles = StyleSheet.create({
         color: '#ffffff',
         fontSize: 13,
         fontWeight: '600',
+    },
+    upsell: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 12,
+        padding: 14,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: 'rgba(253, 230, 138, 0.35)',
+    },
+    upsellIcon: {
+        width: 40,
+        height: 40,
+        borderRadius: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'rgba(0, 0, 0, 0.22)',
+    },
+    upsellText: {
+        flex: 1,
+        minWidth: 170,
+        gap: 3,
+    },
+    upsellTitle: {
+        color: '#ffffff',
+        fontSize: 15,
+        fontWeight: '800',
+    },
+    upsellSub: {
+        color: 'rgba(255, 255, 255, 0.82)',
+        fontSize: 12,
+        fontWeight: '600',
+    },
+    upsellCta: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 12,
+        paddingVertical: 9,
+        borderRadius: 999,
+        backgroundColor: '#fde68a',
+    },
+    upsellCtaText: {
+        color: '#4c1d95',
+        fontSize: 12,
+        fontWeight: '800',
     },
     renewButton: {
         alignSelf: 'flex-start',
