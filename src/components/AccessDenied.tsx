@@ -4,6 +4,7 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { LocalizedText as Text, useLanguage } from '../context/LanguageContext';
 import { C } from './social/theme';
+import { TYPE } from './social/type';
 
 export const AccessDenied: React.FC<{ onHome?: () => void }> = ({ onHome }) => {
     const { language } = useLanguage();
@@ -30,8 +31,8 @@ const styles = StyleSheet.create({
         width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center',
         borderWidth: 2, borderColor: C.danger,
     },
-    title: { color: C.strong, fontSize: 24, fontWeight: '800', textAlign: 'center' },
+    title: { ...TYPE.display, color: C.strong, textAlign: 'center' },
     text: { maxWidth: 360, color: C.soft, fontSize: 16, lineHeight: 24, textAlign: 'center' },
-    button: { marginTop: 8, paddingHorizontal: 24, paddingVertical: 13, borderRadius: 12, backgroundColor: C.raised },
+    button: { marginTop: 8, paddingHorizontal: 24, paddingVertical: 13, borderRadius: 999, backgroundColor: C.raised },
     buttonText: { color: C.text, fontSize: 15, fontWeight: '700' },
 });

@@ -5,6 +5,7 @@ import { LocalizedText as Text, useLanguage } from '../../context/LanguageContex
 import { useVip } from '../../context/VipContext';
 import { authErrorText, MIN_PASSWORD_LENGTH, updatePassword } from '../../lib/auth';
 import { C } from '../../components/social/theme';
+import { TYPE } from '../../components/social/type';
 import { AuthFrame, Field, PrimaryButton } from './AuthScreen';
 
 export const ResetPasswordScreen: React.FC = () => {
@@ -82,7 +83,7 @@ export const ResetPasswordScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-    title: { color: C.text, fontSize: 21, fontWeight: '800', textAlign: 'center' },
+    title: { ...TYPE.title, fontSize: 25, lineHeight: 32, color: C.strong, textAlign: 'center' },
     subtitle: { color: C.muted, fontSize: 14, lineHeight: 20, textAlign: 'center', marginBottom: 6 },
     error: { color: C.danger, fontSize: 13, lineHeight: 19 },
     linkRow: { alignItems: 'center', paddingVertical: 6 },

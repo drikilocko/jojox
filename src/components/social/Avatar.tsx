@@ -2,7 +2,8 @@ import React from 'react';
 import { Image, ImageSourcePropType, StyleSheet, View } from 'react-native';
 import { LocalizedText as Text } from '../../context/LanguageContext';
 import { LinearGradient } from 'expo-linear-gradient';
-import { C, RING_COLORS } from './theme';
+import { C } from './theme';
+import { GoldRing } from './motion';
 import { GATE_BG_IMAGE } from '../../data/media';
 
 interface AvatarProps {
@@ -36,14 +37,7 @@ export const Avatar: React.FC<AvatarProps> = ({ uri, source, name, size, ring })
         <View style={[styles.gap, { width: size - 2, height: size - 2, borderRadius: (size - 2) / 2 }]}>{content}</View>
     );
     return ring === 'story' ? (
-        <LinearGradient
-            colors={[...RING_COLORS]}
-            start={{ x: 0, y: 1 }}
-            end={{ x: 1, y: 0 }}
-            style={{ width: size + 2, height: size + 2, borderRadius: (size + 2) / 2, alignItems: 'center', justifyContent: 'center' }}
-        >
-            {gap}
-        </LinearGradient>
+        <GoldRing size={size + 2}>{gap}</GoldRing>
     ) : (
         <View style={{ width: size + 2, height: size + 2, borderRadius: (size + 2) / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: C.borderStrong }}>
             {gap}

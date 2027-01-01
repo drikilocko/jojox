@@ -11,6 +11,7 @@ import { SubscriptionCard } from '../../components/social/SubscriptionCard';
 import { CustomTheme, ThemeGrid } from '../../components/social/ThemePicker';
 import { PRESETS } from '../../components/social/palettes';
 import { C } from '../../components/social/theme';
+import { TYPE } from '../../components/social/type';
 import { authErrorText, MIN_PASSWORD_LENGTH, updatePassword } from '../../lib/auth';
 import { Field, PrimaryButton } from '../auth/AuthScreen';
 
@@ -28,7 +29,7 @@ const Row: React.FC<{
 }> = ({ icon, label, value, onPress, danger, children }) => {
     const content = (
         <>
-            <Feather name={icon} size={19} color={danger ? C.danger : C.soft} />
+            <Feather name={icon} size={19} color={danger ? C.danger : C.gold} />
             <View style={styles.rowBody}>
                 <Text style={[styles.rowLabel, danger && { color: C.danger }]}>{label}</Text>
                 {!!value && <Text style={styles.rowValue} numberOfLines={1}>{value}</Text>}
@@ -198,18 +199,18 @@ const styles = StyleSheet.create({
     column: { width: '100%', maxWidth: 600, alignSelf: 'center', gap: 12 },
     head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-    title: { flex: 1, color: C.text, fontSize: 20, fontWeight: '800' },
+    title: { ...TYPE.title, flex: 1, color: C.strong },
     section: { gap: 6, marginTop: 6 },
-    sectionTitle: { color: C.muted, fontSize: 12, fontWeight: '800', letterSpacing: 1, marginTop: 4 },
-    box: { borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
+    sectionTitle: { ...TYPE.eyebrow, color: C.muted, marginTop: 4, marginLeft: 4 },
+    box: { borderRadius: 18, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
     row: { flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 14, minHeight: 54, paddingVertical: 10 },
     rowBody: { flex: 1, minWidth: 0 },
-    rowLabel: { color: C.text, fontSize: 15, fontWeight: '600' },
+    rowLabel: { color: C.text, fontSize: 15, fontWeight: '500' },
     rowValue: { color: C.muted, fontSize: 13 },
     segment: { flexDirection: 'row', backgroundColor: C.raised, borderRadius: 10, padding: 3 },
     segmentItem: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
     segmentActive: { backgroundColor: C.accent },
-    segmentText: { color: C.muted, fontSize: 13, fontWeight: '800' },
+    segmentText: { color: C.muted, fontSize: 13, fontWeight: '700' },
     form: { gap: 12 },
     note: { color: C.muted, fontSize: 13 },
     error: { color: C.danger, fontSize: 13 },

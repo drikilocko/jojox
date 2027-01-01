@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import {
-    ActivityIndicator,
     Image,
     NativeScrollEvent,
     NativeSyntheticEvent,
@@ -19,7 +18,9 @@ import { FeedVideo, formatCount, timeAgo } from '../../lib/social';
 import { CreatorAvatar } from '../../components/social/Avatar';
 import { HeartBurst, LockedOverlay, useTaps } from '../../components/social/PostMedia';
 import { WebVideo } from '../../components/social/WebVideo';
-import { A, C } from '../../components/social/theme';
+import { C } from '../../components/social/theme';
+import { fx, Skeleton } from '../../components/social/motion';
+import { TYPE } from '../../components/social/type';
 
 interface ReelProps {
     video: FeedVideo;
@@ -86,7 +87,7 @@ const Reel: React.FC<ReelProps> = ({ video, height, active, muted, onToggleMute,
 
                 {!video.locked && (
                     <View style={styles.side}>
-                        <TouchableOpacity style={styles.sideButton} onPress={() => like(video.id)} accessibilityLabel={en ? 'Like' : 'J’aime'}>
+                        <TouchableOpacity {...fx('press')} style={styles.sideButton} onPress={() => like(video.id)} accessibilityLabel={en ? 'Like' : 'J’aime'}>
                             <MaterialCommunityIcons
                                 name={video.likedByMe ? 'heart' : 'heart-outline'}
                                 size={32}
@@ -94,11 +95,11 @@ const Reel: React.FC<ReelProps> = ({ video, height, active, muted, onToggleMute,
                             />
                             <Text style={styles.sideCount}>{formatCount(video.likeCount, language)}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity style={styles.sideButton} onPress={() => openComments(video.id)} accessibilityLabel={en ? 'Comments' : 'Commentaires'}>
+                        <TouchableOpacity {...fx('press')} style={styles.sideButton} onPress={() => openComments(video.id)} accessibilityLabel={en ? 'Comments' : 'Commentaires'}>
                             <MaterialCommunityIcons name="chat-outline" size={30} color="#ffffff" />
                             <Text style={styles.sideCount}>{formatCount(video.commentCount, language)}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity style={styles.sideButton} onPress={() => save(video.id)} accessibilityLabel={en ? 'Save' : 'Enregistrer'}>
+                        <TouchableOpacity {...fx('press')} style={styles.sideButton} onPress={() => save(video.id)} accessibilityLabel={en ? 'Save' : 'Enregistrer'}>
                             <MaterialCommunityIcons
                                 name={video.savedByMe ? 'bookmark' : 'bookmark-outline'}
                                 size={30}
@@ -117,11 +118,11 @@ const Reel: React.FC<ReelProps> = ({ video, height, active, muted, onToggleMute,
                     <TouchableOpacity style={styles.author} onPress={onOpenCreator ?? (() => setTab('jojo'))} activeOpacity={0.8}>
                         <CreatorAvatar uri={creator.avatarUrl} size={32} />
                         <Text style={styles.authorName}>{creator.username}</Text>
-                        <MaterialCommunityIcons name="star-four-points" size={12} color={C.gold} />
+                        <MaterialCommunityIcons name="check-decagram" size={14} color={C.mediaGold} />
                         <Text style={styles.authorTime}>· {timeAgo(video.createdAt, language, true)}</Text>
                         {video.visibility !== 'public' && (
                             <View style={[styles.chip, video.visibility === 'premium' && styles.chipPremium]}>
-                                <Text style={[styles.chipText, video.visibility === 'premium' && { color: C.onGold }]}>
+                                <Text style={styles.chipText}>
                                     {video.visibility === 'premium' ? 'Premium' : en ? 'Members' : 'Membres'}
                                 </Text>
                             </View>
@@ -156,7 +157,10 @@ export const ReelsScreen: React.FC<{ onOpenCreator?: () => void }> = ({ onOpenCr
     return (
         <View style={styles.page} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
             {loading && videos.length === 0 ? (
-                <ActivityIndicator color={C.violet} size="large" style={{ marginTop: 80 }} />
+                <View style={styles.loading}>
+                    <Skeleton width={160} height={14} />
+                    <Skeleton width={240} height={12} />
+                </View>
             ) : videos.length === 0 ? (
                 <Text style={styles.empty}>{language === 'en' ? 'No reels yet.' : 'Aucun reel pour le moment.'}</Text>
             ) : height > 0 ? (
@@ -182,6 +186,7 @@ export const ReelsScreen: React.FC<{ onOpenCreator?: () => void }> = ({ onOpenCr
                     ))}
                 </ScrollView>
             ) : null}
+            <LinearGradient pointerEvents="none" colors={['rgba(0, 0, 0, 0.5)', 'rgba(0, 0, 0, 0)']} style={styles.topShade} />
             <View pointerEvents="none" style={styles.titleWrap}>
                 <Text style={styles.title}>Reels</Text>
             </View>
@@ -271,21 +276,25 @@ const styles = StyleSheet.create({
         paddingHorizontal: 8,
         paddingVertical: 2,
         borderRadius: 999,
-        backgroundColor: A('accent', 85),
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.4)',
+        backgroundColor: 'rgba(0, 0, 0, 0.35)',
     },
     chipPremium: {
-        backgroundColor: C.gold,
+        borderColor: C.mediaGold,
     },
     chipText: {
-        color: '#ffffff',
+        color: C.mediaGold,
         fontSize: 11,
-        fontWeight: '800',
+        fontWeight: '600',
+        letterSpacing: 0.5,
     },
     caption: {
         color: '#ffffff',
         fontSize: 14,
         lineHeight: 20,
     },
+    topShade: { position: 'absolute', top: 0, left: 0, right: 0, height: 90 },
     titleWrap: {
         position: 'absolute',
         top: 12,
@@ -294,12 +303,12 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     title: {
+        ...TYPE.title,
         color: '#ffffff',
-        fontSize: 18,
-        fontWeight: '800',
         textShadowColor: 'rgba(0,0,0,0.5)',
         textShadowRadius: 6,
     },
+    loading: { flex: 1, justifyContent: 'flex-end', gap: 10, padding: 20, paddingBottom: 40 },
     empty: {
         color: '#94a3b8',
         fontSize: 14,

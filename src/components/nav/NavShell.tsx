@@ -23,6 +23,8 @@ export interface NavLook {
     soft: string;
     dot: string;
     badge: string;
+    /** Member app: gold bar on the active entry and a caption under each tab. */
+    refined?: boolean;
 }
 
 interface Props {
@@ -57,6 +59,7 @@ export const NavShell: React.FC<Props> = ({ look, brand, railItems, railFooter, 
             accessibilityState={{ selected: !!item.active }}
             accessibilityLabel={item.label}
         >
+            {look.refined && item.active && <View style={[styles.railBar, { backgroundColor: look.dot }]} />}
             <View>
                 {item.icon(!!item.active)}
                 <Badge count={item.badge} look={look} />
@@ -98,11 +101,16 @@ export const NavShell: React.FC<Props> = ({ look, brand, railItems, railFooter, 
                             accessibilityState={{ selected: !!item.active }}
                             accessibilityLabel={item.label}
                         >
-                            <View>
+                            {look.refined && item.active && <View style={[styles.tabBarMark, { backgroundColor: look.dot }]} />}
+                            <View style={look.refined && styles.tabIcon}>
                                 {item.icon(!!item.active)}
                                 <Badge count={item.badge} look={look} />
                             </View>
-                            <View style={[styles.tabDot, item.active && { backgroundColor: look.dot }]} />
+                            {look.refined ? (
+                                <Text numberOfLines={1} style={[styles.tabLabel, { color: item.active ? look.text : look.soft }]}>
+                                    {item.label}
+                                </Text>
+                            ) : <View style={[styles.tabDot, item.active && { backgroundColor: look.dot }]} />}
                         </TouchableOpacity>
                     ))}
                 </View>
@@ -126,6 +134,10 @@ const styles = StyleSheet.create({
     tabBar: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingBottom: 4 },
     tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 10, paddingBottom: 4, gap: 4 },
     tabDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: 'transparent' },
+    railBar: { position: 'absolute', left: 0, top: 12, bottom: 12, width: 3, borderRadius: 2 },
+    tabBarMark: { position: 'absolute', top: -1, width: 28, height: 2, borderRadius: 2 },
+    tabIcon: { height: 30, alignItems: 'center', justifyContent: 'center' },
+    tabLabel: { fontSize: 10, letterSpacing: 0.4, fontWeight: '500' },
     badge: {
         position: 'absolute', top: -5, right: -8, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4,
         alignItems: 'center', justifyContent: 'center', borderWidth: 2,

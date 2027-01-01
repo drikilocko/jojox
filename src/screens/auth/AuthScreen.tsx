@@ -28,6 +28,8 @@ import {
     signUpWithEmail,
 } from '../../lib/auth';
 import { A, C } from '../../components/social/theme';
+import { fx, Wordmark } from '../../components/social/motion';
+import { TYPE } from '../../components/social/type';
 import { AccessDenied } from '../../components/AccessDenied';
 import { ageOn, denyAge, isAgeDenied, isoBirthdate, MIN_AGE } from '../../lib/age';
 import { Birthdate, BirthdateField, EMPTY_BIRTHDATE } from './BirthdateField';
@@ -37,7 +39,7 @@ export const Field: React.FC<TextInputProps & { icon: React.ComponentProps<typeo
 }) => {
     const [hidden, setHidden] = useState(true);
     return (
-        <View style={styles.field}>
+        <View {...fx('field')} style={styles.field}>
             <Feather name={icon} size={17} color={C.muted} />
             <TextInput
                 {...props}
@@ -55,7 +57,7 @@ export const Field: React.FC<TextInputProps & { icon: React.ComponentProps<typeo
 };
 
 export const AuthFrame: React.FC<{ children: React.ReactNode; onBack?: () => void }> = ({ children, onBack }) => (
-    <LinearGradient colors={[C.deep, C.bg, C.bg]} locations={[0, 0.45, 1]} style={styles.page}>
+    <LinearGradient colors={[A('gold', 12), A('secondary', 5), C.bg]} locations={[0, 0.25, 0.6]} style={styles.page}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
             <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
                 {onBack && (
@@ -63,8 +65,8 @@ export const AuthFrame: React.FC<{ children: React.ReactNode; onBack?: () => voi
                         <Feather name="arrow-left" size={22} color={C.text} />
                     </TouchableOpacity>
                 )}
-                <View style={styles.card}>
-                    <Text style={styles.brand}>Jojo<Text style={[styles.brand, { color: C.gold }]}>.</Text></Text>
+                <View {...fx('fade')} style={styles.card}>
+                    <Wordmark size={42} style={styles.brand} />
                     {children}
                 </View>
             </ScrollView>
@@ -73,7 +75,7 @@ export const AuthFrame: React.FC<{ children: React.ReactNode; onBack?: () => voi
 );
 
 export const PrimaryButton: React.FC<{ label: string; onPress: () => void; busy?: boolean }> = ({ label, onPress, busy }) => (
-    <TouchableOpacity onPress={onPress} disabled={busy} activeOpacity={0.88} accessibilityRole="button">
+    <TouchableOpacity {...fx('press')} onPress={onPress} disabled={busy} activeOpacity={0.88} accessibilityRole="button" style={styles.primaryWrap}>
         <LinearGradient colors={[C.accent, C.accentDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.primary}>
             {busy ? <ActivityIndicator color={C.onAccent} /> : <Text style={styles.primaryText}>{label}</Text>}
         </LinearGradient>
@@ -312,11 +314,11 @@ const styles = StyleSheet.create({
     scroll: { flexGrow: 1, justifyContent: 'center', padding: 20, paddingVertical: 40 },
     back: { position: 'absolute', top: 14, left: 14, padding: 6, zIndex: 2 },
     card: {
-        width: '100%', maxWidth: 400, alignSelf: 'center', gap: 12, padding: 24, borderRadius: 22,
-        backgroundColor: A('surface', 88), borderWidth: 1, borderColor: C.border,
+        width: '100%', maxWidth: 400, alignSelf: 'center', gap: 12, padding: 24, borderRadius: 24,
+        backgroundColor: A('surface', 92), borderWidth: 1, borderColor: C.border,
     },
-    brand: { color: C.text, fontSize: 40, fontWeight: '900', textAlign: 'center', letterSpacing: -1, marginBottom: 4 },
-    title: { color: C.text, fontSize: 21, fontWeight: '800', textAlign: 'center' },
+    brand: { textAlign: 'center', marginBottom: 2 },
+    title: { ...TYPE.title, fontSize: 25, lineHeight: 32, color: C.strong, textAlign: 'center' },
     subtitle: { color: C.muted, fontSize: 14, lineHeight: 20, textAlign: 'center', marginBottom: 6 },
     field: {
         flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, borderRadius: 12,
@@ -326,8 +328,9 @@ const styles = StyleSheet.create({
     hint: { color: C.faint, fontSize: 12, lineHeight: 17 },
     forgot: { alignSelf: 'flex-end' },
     linkSmall: { color: C.violet, fontSize: 13, fontWeight: '700' },
-    primary: { height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
-    primaryText: { color: C.onAccent, fontSize: 16, fontWeight: '800' },
+    primaryWrap: { marginTop: 4 },
+    primary: { height: 50, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+    primaryText: { color: C.onAccent, fontSize: 16, fontWeight: '700', letterSpacing: 0.3 },
     info: { color: C.success, fontSize: 13, lineHeight: 19 },
     errorPlain: { color: C.danger, fontSize: 13, lineHeight: 19 },
     errorBox: {
@@ -345,7 +348,7 @@ const styles = StyleSheet.create({
     divider: { height: StyleSheet.hairlineWidth, backgroundColor: C.border, marginVertical: 6 },
     switchRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
     switchText: { color: C.muted, fontSize: 14 },
-    link: { color: C.violet, fontSize: 14, fontWeight: '800' },
+    link: { color: C.violet, fontSize: 14, fontWeight: '700' },
     linkRow: { alignItems: 'center', paddingVertical: 6 },
     inboxIcon: {
         alignSelf: 'center', width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center',

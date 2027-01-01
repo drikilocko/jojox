@@ -4,6 +4,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LocalizedText as Text, useLanguage } from '../../context/LanguageContext';
 import { C, A } from '../social/theme';
+import { fx } from '../social/motion';
+import { TYPE } from '../social/type';
 
 interface PlanTeaserProps {
     onSelect: (plan: 'standard' | 'premium' | 'custom') => void;
@@ -71,7 +73,8 @@ export const PlanTeaser: React.FC<PlanTeaserProps> = ({ onSelect, isWide }) => {
                 {plans.map((plan) => (
                     <TouchableOpacity
                         key={plan.key}
-                        activeOpacity={0.85}
+                        {...fx('press')}
+                        activeOpacity={0.9}
                         onPress={() => onSelect(plan.key)}
                         accessibilityRole="button"
                         accessibilityLabel={`${plan.name} ${plan.price} ${plan.period}`.trim()}
@@ -79,8 +82,8 @@ export const PlanTeaser: React.FC<PlanTeaserProps> = ({ onSelect, isWide }) => {
                     >
                         <LinearGradient
                             colors={plan.highlighted
-                                ? [A('accent', 32), A('panel', 92)]
-                                : [A('panel2', 70), A('panel', 92)]}
+                                ? [A('accent', 18), A('panel', 95)]
+                                : [A('panel', 95), A('panel', 95)]}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 1 }}
                             style={[styles.card, plan.highlighted && styles.cardHighlighted]}
@@ -88,7 +91,7 @@ export const PlanTeaser: React.FC<PlanTeaserProps> = ({ onSelect, isWide }) => {
                             <View style={styles.cardHeader}>
                                 <View style={[styles.planIcon, plan.highlighted && styles.planIconHighlighted]}>
                                     {plan.key === 'premium' ? (
-                                        <MaterialCommunityIcons name="crown-outline" size={18} color="#ffffff" />
+                                        <MaterialCommunityIcons name="crown-outline" size={18} color={C.onAccent} />
                                     ) : (
                                         <Feather
                                             name={plan.key === 'standard' ? 'film' : 'user-check'}
@@ -112,7 +115,7 @@ export const PlanTeaser: React.FC<PlanTeaserProps> = ({ onSelect, isWide }) => {
 
                             {plan.features.map((feature) => (
                                 <View key={feature} style={styles.featureRow}>
-                                    <Feather name="check" size={13} color={plan.highlighted ? C.lilac : C.green} />
+                                    <Feather name="check" size={13} color={C.gold} />
                                     <Text style={styles.featureText}>{feature}</Text>
                                 </View>
                             ))}
@@ -138,20 +141,18 @@ const styles = StyleSheet.create({
         width: '100%',
     },
     eyebrow: {
-        color: C.violet,
-        fontSize: 11,
-        fontWeight: '700',
-        letterSpacing: 2,
-        marginBottom: 6,
+        ...TYPE.eyebrow,
+        color: C.gold,
+        marginBottom: 8,
     },
     title: {
+        ...TYPE.display,
         color: C.strong,
-        fontSize: 22,
-        fontWeight: '800',
-        marginBottom: 16,
+        marginBottom: 18,
     },
     titleWide: {
-        fontSize: 28,
+        fontSize: 36,
+        lineHeight: 44,
     },
     grid: {
         gap: 12,
@@ -176,7 +177,7 @@ const styles = StyleSheet.create({
         padding: 16,
     },
     cardHighlighted: {
-        borderColor: A('violet', 75),
+        borderColor: C.gold,
     },
     cardHeader: {
         flexDirection: 'row',
@@ -195,24 +196,23 @@ const styles = StyleSheet.create({
         backgroundColor: C.accent,
     },
     planName: {
+        ...TYPE.heading,
         color: C.strong,
-        fontSize: 16,
-        fontWeight: '700',
         flexShrink: 1,
     },
     recommendedBadge: {
         marginLeft: 'auto',
-        backgroundColor: A('accent', 25),
-        borderColor: A('lilac', 50),
+        borderColor: A('gold', 60),
         borderWidth: 1,
         borderRadius: 999,
         paddingHorizontal: 9,
         paddingVertical: 3,
     },
     recommendedText: {
-        color: C.paleText,
+        color: C.gold,
         fontSize: 10,
-        fontWeight: '700',
+        fontWeight: '600',
+        letterSpacing: 0.8,
     },
     priceRow: {
         flexDirection: 'row',
@@ -222,12 +222,13 @@ const styles = StyleSheet.create({
         marginBottom: 10,
     },
     price: {
+        ...TYPE.display,
+        fontSize: 27,
+        lineHeight: 34,
         color: C.strong,
-        fontSize: 24,
-        fontWeight: '800',
     },
     priceCustom: {
-        fontSize: 20,
+        fontSize: 22,
     },
     period: {
         color: C.muted,

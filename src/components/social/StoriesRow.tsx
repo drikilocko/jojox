@@ -5,7 +5,8 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LocalizedText as Text, useLanguage } from '../../context/LanguageContext';
 import { useSocial } from '../../context/SocialContext';
 import { timeAgo } from '../../lib/social';
-import { C, RING_COLORS } from './theme';
+import { C } from './theme';
+import { fx, GoldRing } from './motion';
 
 const SIZE = 66;
 
@@ -46,6 +47,7 @@ export const StoriesRow: React.FC = () => {
                     <TouchableOpacity
                         key={story.id}
                         style={styles.item}
+                        {...fx('press')}
                         onPress={() => openStory(index)}
                         activeOpacity={0.8}
                         accessibilityLabel={`Story ${index + 1}`}
@@ -53,9 +55,7 @@ export const StoriesRow: React.FC = () => {
                         {seen ? (
                             <View style={[styles.ring, styles.ringSeen]}>{thumb}</View>
                         ) : (
-                            <LinearGradient colors={[...RING_COLORS]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={styles.ring}>
-                                {thumb}
-                            </LinearGradient>
+                            <GoldRing size={SIZE + 6}>{thumb}</GoldRing>
                         )}
                         <Text numberOfLines={1} style={[styles.label, seen && styles.labelSeen]}>
                             {index === stories.length - 1 && !seen ? (language === 'en' ? 'New' : 'Nouveau') : timeAgo(story.createdAt, language, true)}
@@ -70,12 +70,11 @@ export const StoriesRow: React.FC = () => {
 const styles = StyleSheet.create({
     scroller: {
         flexGrow: 0,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: C.border,
     },
     row: {
-        paddingHorizontal: 10,
-        paddingVertical: 12,
+        paddingHorizontal: 12,
+        paddingTop: 12,
+        paddingBottom: 10,
         gap: 12,
     },
     item: {
@@ -124,9 +123,10 @@ const styles = StyleSheet.create({
     },
     label: {
         color: C.soft,
-        fontSize: 12,
-        marginTop: 5,
-        fontWeight: '600',
+        fontSize: 11,
+        marginTop: 6,
+        fontWeight: '500',
+        letterSpacing: 0.3,
     },
     labelSeen: {
         color: C.muted,

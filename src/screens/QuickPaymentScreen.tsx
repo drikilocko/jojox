@@ -34,6 +34,7 @@ import {
 } from '../lib/access';
 import { activePlan } from '../lib/social';
 import { PAYMENT_BG_IMAGE } from '../data/media';
+import { TYPE } from '../components/social/type';
 import { TopProgressBar } from '../components/TopProgressBar';
 import { PaymentStep, StepIndicator } from '../components/payment/StepIndicator';
 import { C, A } from '../components/social/theme';
@@ -691,7 +692,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                     >
                                         {highlight && (
                                             <View style={styles.planBadge}>
-                                                <Feather name="zap" size={10} color="#4c1d95" />
+                                                <Feather name="zap" size={10} color={C.onGold} />
                                                 <Text style={styles.planBadgeText}>{en ? 'MORE VIDEOS' : 'PLUS DE VIDÉOS'}</Text>
                                             </View>
                                         )}
@@ -714,7 +715,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                             )}
                                         </View>
                                         <View style={[styles.planRadio, active && styles.planRadioActive]}>
-                                            {active && <Feather name="check" size={11} color="#ffffff" />}
+                                            {active && <Feather name="check" size={11} color={C.onAccent} />}
                                         </View>
                                     </TouchableOpacity>
                                 );
@@ -781,7 +782,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                 style={styles.payGradient}
                             >
                                 <Text style={styles.payButtonText}>{en ? 'Continue' : 'Continuer'}</Text>
-                                <Feather name="arrow-right" size={18} color="#ffffff" />
+                                <Feather name="arrow-right" size={18} color={C.onAccent} />
                             </LinearGradient>
                         </TouchableOpacity>
                     </View>
@@ -851,8 +852,8 @@ export const QuickPaymentScreen: React.FC = () => {
                                 style={styles.payGradient}
                             >
                                 {customSending
-                                    ? <ActivityIndicator size="small" color="#ffffff" />
-                                    : <Feather name="send" size={18} color="#ffffff" />}
+                                    ? <ActivityIndicator size="small" color={C.onAccent} />
+                                    : <Feather name="send" size={18} color={C.onAccent} />}
                                 <Text style={styles.payButtonText}>{en ? 'Send my request' : 'Envoyer ma demande'}</Text>
                             </LinearGradient>
                         </TouchableOpacity>
@@ -954,7 +955,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                                 </Text>
                                                 {isSelected && (
                                                     <View style={styles.operatorCheckCircle}>
-                                                        <Feather name="check" size={11} color="#ffffff" />
+                                                        <Feather name="check" size={11} color={C.onAccent} />
                                                     </View>
                                                 )}
                                             </TouchableOpacity>
@@ -1027,7 +1028,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                 >
                                     {loading ? (
                                         <View style={styles.loadingRow}>
-                                            <ActivityIndicator size="small" color="#ffffff" />
+                                            <ActivityIndicator size="small" color={C.onAccent} />
                                             <Text style={styles.payButtonText}>Envoi de la demande...</Text>
                                         </View>
                                     ) : (
@@ -1037,7 +1038,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                                     ? `Pay $${priceUsd} (≈ ${priceFCFA.toLocaleString(numberLocale)} CFA francs)`
                                                     : `Payer ${priceFCFA.toLocaleString(numberLocale)} FCFA`}
                                             </Text>
-                                            <Feather name="check-circle" size={20} color="#ffffff" />
+                                            <Feather name="check-circle" size={20} color={C.onAccent} />
                                         </>
                                     )}
                                 </LinearGradient>
@@ -1091,9 +1092,9 @@ export const QuickPaymentScreen: React.FC = () => {
                                         style={styles.directAccessGradient}
                                     >
                                         {loading ? (
-                                            <ActivityIndicator size="small" color="#ffffff" />
+                                            <ActivityIndicator size="small" color={C.onAccent} />
                                         ) : (
-                                            <Feather name="external-link" size={16} color="#ffffff" />
+                                            <Feather name="external-link" size={16} color={C.onAccent} />
                                         )}
                                         <Text style={styles.directAccessText}>
                                             {language === 'en' ? 'Continue to secure payment' : 'Continuer vers le paiement sécurisé'}
@@ -1120,7 +1121,7 @@ export const QuickPaymentScreen: React.FC = () => {
                         </Text>
                         <TouchableOpacity style={styles.continueButton} onPress={goToVideos}>
                             <Text style={styles.continueButtonText}>{en ? 'Watch the videos' : 'Voir les vidéos'}</Text>
-                            <Feather name="arrow-right" size={18} color="#ffffff" />
+                            <Feather name="arrow-right" size={18} color={C.onAccent} />
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => goToStep(2)} style={{ marginTop: 14, padding: 8 }}>
                             <Text style={styles.linkText}>{en ? 'Send another request' : 'Envoyer une autre demande'}</Text>
@@ -1168,13 +1169,13 @@ export const QuickPaymentScreen: React.FC = () => {
                                                 : `Vidéos Premium exclusives • ${formatPlanPrice(PLANS.premium, 'fr')} / mois`}
                                         </Text>
                                     </View>
-                                    <Feather name="arrow-right" size={16} color="#ffffff" />
+                                    <Feather name="arrow-right" size={16} color={C.onAccent} />
                                 </LinearGradient>
                             </TouchableOpacity>
                         )}
                         <TouchableOpacity style={styles.continueButton} onPress={goToVideos}>
                             <Text style={styles.continueButtonText}>{en ? 'Watch the videos' : 'Voir les vidéos'}</Text>
-                            <Feather name="arrow-right" size={18} color="#ffffff" />
+                            <Feather name="arrow-right" size={18} color={C.onAccent} />
                         </TouchableOpacity>
                     </View>
                 )}
@@ -1192,7 +1193,7 @@ export const QuickPaymentScreen: React.FC = () => {
                             activeOpacity={0.85}
                         >
                             <LinearGradient colors={[C.accent, C.indigo2]} style={styles.directAccessGradient}>
-                                <Feather name="refresh-cw" size={16} color="#ffffff" />
+                                <Feather name="refresh-cw" size={16} color={C.onAccent} />
                                 <Text style={styles.directAccessText}>{en ? 'Try again' : 'Réessayer'}</Text>
                             </LinearGradient>
                         </TouchableOpacity>
@@ -1277,7 +1278,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                 colors={[C.accent, C.indigo2]}
                                 style={styles.directAccessGradient}
                             >
-                                <Feather name="refresh-cw" size={16} color="#ffffff" />
+                                <Feather name="refresh-cw" size={16} color={C.onAccent} />
                                 <Text style={styles.directAccessText}>
                                     {language === 'en' ? 'I approved the payment, check' : 'J’ai validé mon code PIN, vérifier'}
                                 </Text>
@@ -1475,8 +1476,7 @@ const styles = StyleSheet.create({
         fontWeight: '500',
     },
     plansHeading: {
-        fontSize: 14,
-        fontWeight: '700',
+        ...TYPE.title,
         color: C.strong,
         marginBottom: 10,
     },
@@ -1528,10 +1528,10 @@ const styles = StyleSheet.create({
         paddingHorizontal: 8,
         paddingVertical: 3,
         borderRadius: 999,
-        backgroundColor: '#fde68a',
+        backgroundColor: C.gold,
     },
     planBadgeText: {
-        color: '#4c1d95',
+        color: C.onGold,
         fontSize: 9,
         fontWeight: '800',
         letterSpacing: 0.4,
@@ -1631,7 +1631,8 @@ const styles = StyleSheet.create({
         fontWeight: '800',
     },
     upsellSub: {
-        color: 'rgba(255, 255, 255, 0.82)',
+        color: C.onAccent,
+        opacity: 0.8,
         fontSize: 12,
         marginTop: 2,
     },
@@ -1673,8 +1674,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     summaryTitle: {
-        fontSize: 16,
-        fontWeight: '700',
+        ...TYPE.heading,
         color: C.strong,
     },
     summaryDesc: {
@@ -1708,8 +1708,7 @@ const styles = StyleSheet.create({
         fontSize: 12,
     },
     sectionTitle: {
-        fontSize: 14,
-        fontWeight: '700',
+        ...TYPE.title,
         color: C.strong,
         marginBottom: 10,
     },
@@ -2124,13 +2123,12 @@ const styles = StyleSheet.create({
         marginTop: 20,
     },
     continueButtonText: {
-        color: C.onAccent,
+        color: '#ffffff',
         fontSize: 14,
         fontWeight: '700',
     },
     modalTitle: {
-        fontSize: 18,
-        fontWeight: '800',
+        ...TYPE.title,
         color: C.strong,
         textAlign: 'center',
         marginBottom: 8,

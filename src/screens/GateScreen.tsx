@@ -1,16 +1,16 @@
-// Landing for signed-out visitors: hero, sign up / sign in, a preview of the posts and the plans.
-import React, { useEffect, useRef } from 'react';
+// Landing for signed-out visitors: a magazine-like cover (sign up / sign in), a strip of the
+// latest posts (locked ones first) and the plans.
+import React, { useEffect } from 'react';
 import {
-    View,
-    TouchableOpacity,
-    StyleSheet,
+    Image,
     ImageBackground,
-    StatusBar,
     Platform,
     ScrollView,
-    Animated,
-    Easing,
+    StatusBar,
+    StyleSheet,
+    TouchableOpacity,
     useWindowDimensions,
+    View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -19,19 +19,17 @@ import { useVip } from '../context/VipContext';
 import { useSocial } from '../context/SocialContext';
 import { GATE_BG_IMAGE } from '../data/media';
 import { PlanTeaser } from '../components/home/PlanTeaser';
-import { PostGrid } from '../components/social/PostGrid';
 import { CreatorAvatar } from '../components/social/Avatar';
-import { C, A } from '../components/social/theme';
+import { fx, Skeleton, Wordmark } from '../components/social/motion';
+import { A, C, WIDE_BREAKPOINT } from '../components/social/theme';
+import { TYPE } from '../components/social/type';
 
-// The native driver is not available on web: Animated falls back to JS there.
-const USE_NATIVE_DRIVER = Platform.OS !== 'web';
-const WIDE_BREAKPOINT = 768;
 const CONTENT_MAX_WIDTH = 1080;
 const PREVIEW_COUNT = 9;
 
 export const GateScreen: React.FC = () => {
     const { openAuth, openPayment, linkError } = useVip();
-    const { videos, openPost, creator, stories, seenStories, openStory } = useSocial();
+    const { videos, loading, openPost, creator, stories, seenStories, openStory } = useSocial();
     const { language } = useLanguage();
     const { width: windowWidth, height: windowHeight } = useWindowDimensions();
     const isWide = windowWidth >= WIDE_BREAKPOINT;
@@ -42,74 +40,40 @@ export const GateScreen: React.FC = () => {
         if (linkError) openAuth('signin');
     }, [linkError, openAuth]);
 
-    // Entrance animation: four groups that fade in and slide up one after another.
-    const entrance = useRef([0, 1, 2, 3].map(() => new Animated.Value(0))).current;
-    // Gentle, endless pulse on the main call to action.
-    const pulse = useRef(new Animated.Value(0)).current;
-
-    useEffect(() => {
-        Animated.stagger(
-            140,
-            entrance.map((value) => Animated.timing(value, {
-                toValue: 1,
-                duration: 650,
-                easing: Easing.out(Easing.cubic),
-                useNativeDriver: USE_NATIVE_DRIVER,
-            })),
-        ).start();
-
-        const pulseLoop = Animated.loop(
-            Animated.sequence([
-                Animated.timing(pulse, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE_DRIVER }),
-                Animated.timing(pulse, { toValue: 0, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE_DRIVER }),
-            ]),
-        );
-        pulseLoop.start();
-        return () => pulseLoop.stop();
-    }, [entrance, pulse]);
-
-    const entranceStyle = (index: number) => ({
-        opacity: entrance[index],
-        transform: [{
-            translateY: entrance[index].interpolate({ inputRange: [0, 1], outputRange: [24, 0] }),
-        }],
-    });
-    const ctaScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.025] });
-    const ctaGlowOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.25, 0.75] });
-
     const heroMinHeight = isWide
-        ? Math.min(Math.max(windowHeight * 0.86, 560), 820)
-        : Math.max(windowHeight * 0.88, 600);
+        ? Math.min(Math.max(windowHeight * 0.9, 600), 860)
+        : Math.max(windowHeight * 0.94, 600);
 
-    const benefits: { icon: React.ComponentProps<typeof Feather>['name']; label: string }[] = [
-        { icon: 'film', label: en ? 'New videos every week' : 'Nouvelles vidéos chaque semaine' },
-        { icon: 'heart', label: en ? 'Like, comment, save' : 'Aimez, commentez, enregistrez' },
-        { icon: 'message-circle', label: en ? 'Private messages with Jojo' : 'Messages privés avec Jojo' },
-        { icon: 'smartphone', label: en ? 'Mobile Money payment' : 'Paiement Mobile Money' },
+    const benefits = [
+        en ? 'New videos every week' : 'Nouvelles vidéos chaque semaine',
+        en ? 'Private messages with Jojo' : 'Messages privés avec Jojo',
+        en ? 'Mobile Money payment' : 'Paiement Mobile Money',
     ];
 
     const preview = videos.slice(0, PREVIEW_COUNT);
+    const previewIds = preview.map((video) => video.id);
+    // Locked posts first in the strip; the viewer keeps the feed order.
+    const strip = [...preview].sort((a, b) => Number(b.locked) - Number(a.locked));
     const hasUnseen = stories.some((story) => !seenStories.has(story.id));
+    const cardWidth = isWide ? 220 : 164;
 
     return (
         <View style={styles.container}>
             <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
             <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-                <ImageBackground
-                    source={GATE_BG_IMAGE}
-                    style={[styles.hero, { minHeight: heroMinHeight }]}
-                    imageStyle={styles.heroImage}
-                    resizeMode="cover"
-                >
+                <View style={[styles.hero, { minHeight: heroMinHeight }]}>
+                    <View {...fx('zoom')} style={StyleSheet.absoluteFill}>
+                        <ImageBackground source={GATE_BG_IMAGE} style={StyleSheet.absoluteFill} imageStyle={styles.heroImage} resizeMode="cover" />
+                    </View>
                     <LinearGradient
-                        colors={['rgba(5, 7, 15, 0.75)', 'rgba(5, 7, 15, 0.1)', 'transparent']}
+                        colors={['rgba(8, 7, 5, 0.7)', 'rgba(8, 7, 5, 0)']}
                         style={styles.topVignette}
                         pointerEvents="none"
                     />
                     {isWide && (
                         <LinearGradient
-                            colors={[A('scrim', 92), A('scrim', 55), 'transparent']}
-                            locations={[0, 0.5, 1]}
+                            colors={[A('scrim', 94), A('scrim', 55), A('scrim', 0)]}
+                            locations={[0, 0.45, 0.85]}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 0 }}
                             style={StyleSheet.absoluteFill}
@@ -117,38 +81,33 @@ export const GateScreen: React.FC = () => {
                         />
                     )}
                     <LinearGradient
-                        colors={[
-                            'transparent',
-                            isWide ? A('scrim', 35) : A('scrim', 60),
-                            A('scrim', 85),
-                            A('scrim', 96),
-                            C.scrim,
-                        ]}
-                        locations={[0, 0.3, 0.55, 0.8, 1]}
-                        style={[styles.bottomShadowGradient, { height: heroMinHeight * (isWide ? 0.6 : 1) }]}
+                        colors={[A('scrim', 0), A('scrim', isWide ? 20 : 45), A('scrim', 88), C.scrim]}
+                        locations={[0.2, 0.46, 0.72, 1]}
+                        style={StyleSheet.absoluteFill}
                         pointerEvents="none"
                     />
 
                     <View style={[styles.heroInner, isWide && styles.heroInnerWide]}>
-                        <Animated.View style={[styles.heroHeader, isWide && styles.alignStart, entranceStyle(0)]}>
-                            <View style={styles.brandBadge}>
-                                <Feather name="shield" size={14} color={C.mediaViolet} />
-                                <Text style={styles.brandBadgeText}>{en ? 'EXCLUSIVE PRIVATE SPACE' : 'ESPACE PRIVÉ EXCLUSIF'}</Text>
+                        <View style={styles.topRow}>
+                            <Wordmark size={30} style={styles.onPhoto} />
+                            <View style={styles.adultMark}>
+                                <Text style={styles.adultText}>18+</Text>
                             </View>
-                        </Animated.View>
+                        </View>
 
                         <View style={[styles.heroCopy, isWide && styles.heroCopyWide]}>
-                            <Animated.View style={entranceStyle(0)}>
+                            <View {...fx('rise1')} style={styles.block}>
                                 <TouchableOpacity
+                                    {...fx('press')}
                                     style={styles.creatorRow}
                                     onPress={() => stories.length && openStory(0)}
                                     activeOpacity={0.85}
                                 >
-                                    <CreatorAvatar uri={creator.avatarUrl} size={44} ring={hasUnseen ? 'story' : 'seen'} />
+                                    <CreatorAvatar uri={creator.avatarUrl} size={42} ring={hasUnseen ? 'story' : 'seen'} />
                                     <View>
                                         <View style={styles.creatorNameRow}>
                                             <Text style={styles.creatorName}>{creator.username}</Text>
-                                            <MaterialCommunityIcons name="star-four-points" size={12} color={C.mediaGold} />
+                                            <MaterialCommunityIcons name="check-decagram" size={14} color={C.mediaGold} />
                                         </View>
                                         <Text style={styles.creatorMeta}>
                                             {videos.length > 0
@@ -157,85 +116,96 @@ export const GateScreen: React.FC = () => {
                                         </Text>
                                     </View>
                                 </TouchableOpacity>
+                                <Text style={styles.eyebrow}>{en ? 'Exclusive private space' : 'Espace privé exclusif'}</Text>
                                 <Text style={[styles.headline, isWide && styles.headlineWide]}>
                                     {en ? 'Step into ' : 'Entrez dans '}
                                     <Text style={[styles.headline, isWide && styles.headlineWide, styles.headlineAccent]}>
                                         {en ? 'Jojo’s private world' : 'l’univers privé de Jojo'}
                                     </Text>
                                 </Text>
-                            </Animated.View>
+                            </View>
 
-                            <Animated.View style={entranceStyle(1)}>
-                                <Text style={[styles.subtitle, isWide && styles.subtitleWide]}>
+                            <View {...fx('rise2')} style={styles.block}>
+                                <Text style={styles.subtitle}>
                                     {en
                                         ? 'Exclusive videos you won’t find anywhere else. Create your free account, then unlock everything in seconds.'
                                         : 'Des vidéos exclusives, introuvables ailleurs. Créez votre compte gratuit, puis débloquez tout en quelques secondes.'}
                                 </Text>
+                                <TouchableOpacity
+                                    {...fx('press', 'sheen')}
+                                    activeOpacity={0.9}
+                                    onPress={() => openAuth('signup')}
+                                    accessibilityRole="button"
+                                    style={styles.cta}
+                                >
+                                    <Text style={styles.ctaTitle}>{en ? 'Create my account' : 'Créer mon compte'}</Text>
+                                    <Feather name="arrow-right" size={18} color={C.onAccent} />
+                                </TouchableOpacity>
+                                <TouchableOpacity style={styles.signIn} onPress={() => openAuth('signin')} accessibilityRole="button">
+                                    <Text style={styles.signInText}>{en ? 'I already have an account' : 'J’ai déjà un compte'}</Text>
+                                </TouchableOpacity>
+                            </View>
 
-                                <Animated.View style={[styles.ctaWrapper, { transform: [{ scale: ctaScale }] }]}>
-                                    <Animated.View pointerEvents="none" style={[styles.ctaGlow, { opacity: ctaGlowOpacity }]} />
-                                    <TouchableOpacity activeOpacity={0.85} onPress={() => openAuth('signup')} accessibilityRole="button">
-                                        <LinearGradient
-                                            colors={[C.accent, C.accentDeep]}
-                                            start={{ x: 0, y: 0 }}
-                                            end={{ x: 1, y: 1 }}
-                                            style={styles.ctaButton}
-                                        >
-                                            <View style={styles.buyIconWrapper}>
-                                                <Feather name="user-plus" size={21} color="#ffffff" />
-                                            </View>
-                                            <View style={styles.buyTextWrapper}>
-                                                <Text style={styles.ctaTitle}>{en ? 'Create my account' : 'Créer mon compte'}</Text>
-                                                <Text style={styles.ctaSubtitle}>
-                                                    {en ? 'Free • then choose your plan' : 'Gratuit • puis choisissez votre formule'}
-                                                </Text>
-                                            </View>
-                                            <Feather name="chevron-right" size={22} color="#ffffff" />
-                                        </LinearGradient>
-                                    </TouchableOpacity>
-                                </Animated.View>
-
-                                <View style={[styles.secondaryRow, !isWide && styles.secondaryRowStacked]}>
-                                    <TouchableOpacity
-                                        style={[styles.signInButton, isWide && styles.secondaryButtonWide]}
-                                        onPress={() => openAuth('signin')}
-                                        accessibilityRole="button"
-                                    >
-                                        <Feather name="log-in" size={16} color="#e2e8f0" />
-                                        <Text style={styles.signInText}>{en ? 'I already have an account' : 'J’ai déjà un compte'}</Text>
-                                    </TouchableOpacity>
-                                </View>
-                            </Animated.View>
-
-                            <Animated.View style={[styles.benefitsRow, isWide && styles.alignStart, entranceStyle(2)]}>
+                            <View {...fx('rise3')} style={styles.benefits}>
                                 {benefits.map((benefit) => (
-                                    <View key={benefit.icon} style={styles.benefitChip}>
-                                        <Feather name={benefit.icon} size={13} color={C.mediaAccent} />
-                                        <Text style={styles.benefitText}>{benefit.label}</Text>
+                                    <View key={benefit} style={styles.benefit}>
+                                        <View style={styles.benefitRule} />
+                                        <Text style={styles.benefitText}>{benefit}</Text>
                                     </View>
                                 ))}
-                            </Animated.View>
+                            </View>
                         </View>
                     </View>
-                </ImageBackground>
+                </View>
 
-                <Animated.View style={[styles.sections, isWide && styles.sectionsWide, entranceStyle(3)]}>
-                    {preview.length > 0 && (
+                <View style={[styles.sections, isWide && styles.sectionsWide]}>
+                    {(preview.length > 0 || loading) && (
                         <View style={styles.previewSection}>
-                            <View style={styles.previewHead}>
-                                <View style={{ flex: 1 }}>
-                                    <Text style={styles.previewTitle}>{en ? 'Latest posts' : 'Dernières publications'}</Text>
-                                    <Text style={styles.previewSub}>
-                                        {en ? 'Public videos play for free. The others unlock with a plan.' : 'Les vidéos publiques sont gratuites. Les autres se débloquent avec une formule.'}
-                                    </Text>
-                                </View>
-                            </View>
-                            <View style={[styles.previewGrid, isWide && { maxWidth: 720, alignSelf: 'center', width: '100%' }]}>
-                                <PostGrid videos={preview} onOpen={(index) => openPost(preview.map((video) => video.id), index)} />
-                            </View>
+                            <Text style={styles.sectionEyebrow}>{en ? 'Behind the curtain' : 'Derrière le rideau'}</Text>
+                            <Text style={styles.sectionTitle}>{en ? 'Latest posts' : 'Dernières publications'}</Text>
+                            <Text style={styles.sectionSub}>
+                                {en ? 'Public videos play for free. The others unlock with a plan.' : 'Les vidéos publiques sont gratuites. Les autres se débloquent avec une formule.'}
+                            </Text>
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
+                                {preview.length === 0
+                                    ? [0, 1, 2].map((key) => <Skeleton key={key} width={cardWidth} height={cardWidth * 1.35} radius={16} />)
+                                    : strip.map((video) => (
+                                        <TouchableOpacity
+                                            key={video.id}
+                                            {...fx('press')}
+                                            style={[styles.card, { width: cardWidth, height: cardWidth * 1.35 }]}
+                                            onPress={() => openPost(previewIds, previewIds.indexOf(video.id))}
+                                            activeOpacity={0.9}
+                                            accessibilityLabel={video.title}
+                                        >
+                                            {video.coverUrl ? (
+                                                <Image
+                                                    source={{ uri: video.coverUrl }}
+                                                    style={StyleSheet.absoluteFill}
+                                                    resizeMode="cover"
+                                                    blurRadius={video.locked ? 14 : 0}
+                                                />
+                                            ) : (
+                                                <LinearGradient colors={[C.mediaFrom, C.mediaTo]} style={StyleSheet.absoluteFill} />
+                                            )}
+                                            <LinearGradient colors={['rgba(8, 7, 5, 0.05)', 'rgba(8, 7, 5, 0.8)']} style={StyleSheet.absoluteFill} />
+                                            {video.locked && <View {...fx('sheen')} pointerEvents="none" style={StyleSheet.absoluteFill} />}
+                                            <View style={styles.cardCenter} pointerEvents="none">
+                                                <View {...(video.locked ? fx('breathe') : {})} style={[styles.cardIcon, video.locked && styles.cardIconLocked]}>
+                                                    <Feather name={video.locked ? 'lock' : video.mediaType === 'photo' ? 'image' : 'play'} size={18} color={video.locked ? C.mediaGold : '#ffffff'} />
+                                                </View>
+                                            </View>
+                                            <View style={styles.cardChip}>
+                                                <Text style={styles.cardChipText}>
+                                                    {video.visibility === 'premium' ? 'Premium' : video.visibility === 'public' ? (en ? 'Free' : 'Gratuit') : en ? 'Members' : 'Membres'}
+                                                </Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                    ))}
+                            </ScrollView>
                             <TouchableOpacity style={styles.previewMore} onPress={() => openAuth('signup')}>
-                                <Feather name="play-circle" size={16} color={C.lilac} />
                                 <Text style={styles.previewMoreText}>{en ? 'Sign up to see everything' : 'Inscrivez-vous pour tout voir'}</Text>
+                                <Feather name="arrow-right" size={15} color={C.violet} />
                             </TouchableOpacity>
                         </View>
                     )}
@@ -244,360 +214,118 @@ export const GateScreen: React.FC = () => {
 
                     <View style={styles.badgesRow}>
                         <View style={styles.badgeItem}>
-                            <Feather name="lock" size={12} color={C.green} />
+                            <Feather name="lock" size={12} color={C.gold} />
                             <Text style={styles.badgeLabel}>{en ? 'Secure payment' : 'Paiement sécurisé'}</Text>
                         </View>
                         <View style={styles.badgeItem}>
-                            <View style={[styles.badgeDot, { backgroundColor: '#3b82f6' }]} />
+                            <Feather name="smartphone" size={12} color={C.gold} />
                             <Text style={styles.badgeLabel}>Mobile Money</Text>
                         </View>
                         <View style={styles.badgeItem}>
-                            <Feather name="zap" size={12} color={C.violet} />
+                            <Feather name="zap" size={12} color={C.gold} />
                             <Text style={styles.badgeLabel}>{en ? 'Instant activation' : 'Activation immédiate'}</Text>
                         </View>
                     </View>
-                </Animated.View>
+                </View>
             </ScrollView>
         </View>
     );
 };
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: C.bg,
-    },
-    contentWrapper: {
-        flex: 1,
-    },
-    scrollContent: {
-        flexGrow: 1,
-        paddingBottom: 36,
-    },
-    hero: {
-        width: '100%',
-        backgroundColor: C.scrim,
-        overflow: 'hidden',
-    },
-    heroImage: {
-        // On web, Image falls back to the asset's intrinsic size: pin it to the hero box.
-        width: '100%',
-        height: '100%',
-    },
-    topVignette: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        height: 160,
-    },
-    bottomShadowGradient: {
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        bottom: 0,
-    },
+    container: { flex: 1, backgroundColor: C.bg },
+    scrollContent: { flexGrow: 1, paddingBottom: 40 },
+    hero: { width: '100%', backgroundColor: C.scrim, overflow: 'hidden' },
+    // On web, Image falls back to the asset's intrinsic size: pin it to the hero box.
+    heroImage: { width: '100%', height: '100%' },
+    topVignette: { position: 'absolute', top: 0, left: 0, right: 0, height: 150 },
     heroInner: {
         flex: 1,
         width: '100%',
         maxWidth: CONTENT_MAX_WIDTH,
         alignSelf: 'center',
-        paddingHorizontal: 20,
-        paddingTop: Platform.OS === 'ios' ? 60 : 40,
-        paddingBottom: 28,
+        paddingHorizontal: 22,
+        paddingTop: Platform.OS === 'ios' ? 56 : 18,
+        paddingBottom: 26,
         justifyContent: 'space-between',
     },
-    heroInnerWide: {
-        paddingHorizontal: 40,
-        paddingBottom: 56,
-    },
-    heroHeader: {
-        alignItems: 'center',
-    },
-    alignStart: {
-        alignItems: 'flex-start',
-        justifyContent: 'flex-start',
-    },
-    brandBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        backgroundColor: 'rgba(15, 23, 42, 0.75)',
-        borderWidth: 1,
-        borderColor: A('violet', 30),
-        paddingHorizontal: 14,
-        paddingVertical: 7,
-        borderRadius: 20,
-    },
-    brandBadgeText: {
-        color: '#e2e8f0',
-        fontSize: 11,
-        fontWeight: '700',
-        letterSpacing: 1.2,
-    },
-    heroCopy: {
-        width: '100%',
-        maxWidth: 520,
-        alignSelf: 'center',
-        marginTop: 32,
-    },
-    heroCopyWide: {
-        maxWidth: 580,
-        alignSelf: 'flex-start',
-    },
-    headline: {
-        color: '#ffffff',
-        fontSize: 34,
-        lineHeight: 40,
-        fontWeight: '900',
-        textAlign: 'left',
-    },
-    headlineWide: {
-        fontSize: 54,
-        lineHeight: 62,
-    },
-    headlineAccent: {
-        color: C.mediaAccent,
-    },
-    subtitle: {
-        color: '#cbd5e1',
-        fontSize: 15,
-        lineHeight: 22,
-        fontWeight: '500',
-        marginTop: 12,
-        marginBottom: 20,
-    },
-    subtitleWide: {
-        fontSize: 18,
-        lineHeight: 27,
-        marginTop: 16,
-        marginBottom: 28,
-    },
-    ctaWrapper: {
-        width: '100%',
-    },
-    ctaGlow: {
-        position: 'absolute',
-        top: -6,
-        left: -6,
-        right: -6,
-        bottom: -6,
-        borderRadius: 24,
-        backgroundColor: A('accent', 45),
-    },
-    ctaButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
+    heroInnerWide: { paddingHorizontal: 40, paddingTop: 28, paddingBottom: 56 },
+    topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    // Text laid over the photo stays light whatever the theme.
+    onPhoto: { color: '#ffffff' },
+    adultMark: {
+        width: 36,
+        height: 36,
         borderRadius: 18,
-        paddingVertical: 15,
-        paddingHorizontal: 14,
-        borderWidth: 1,
-        borderColor: A('pale2', 45),
-        shadowColor: A('accent', 60),
-        shadowOpacity: 0.6,
-        shadowRadius: 18,
-        shadowOffset: { width: 0, height: 8 },
-        elevation: 8,
-    },
-    buyIconWrapper: {
-        width: 44,
-        height: 44,
-        borderRadius: 12,
-        backgroundColor: 'rgba(255, 255, 255, 0.16)',
         alignItems: 'center',
         justifyContent: 'center',
-        marginRight: 12,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.45)',
     },
-    buyTextWrapper: {
-        flex: 1,
-    },
-    ctaTitle: {
-        color: '#ffffff',
-        fontSize: 15,
-        fontWeight: '800',
-    },
-    ctaSubtitle: {
-        color: C.pale,
-        fontSize: 11,
-        marginTop: 3,
-        opacity: 0.85,
-    },
-    secondaryRow: {
+    adultText: { color: '#ffffff', fontSize: 11, fontWeight: '600' },
+    heroCopy: { width: '100%', maxWidth: 480, alignSelf: 'center', marginTop: 40, gap: 16 },
+    heroCopyWide: { maxWidth: 560, alignSelf: 'flex-start' },
+    block: { width: '100%' },
+    creatorRow: { flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 20, alignSelf: 'flex-start' },
+    creatorNameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    creatorName: { color: '#ffffff', fontSize: 14, fontWeight: '600' },
+    creatorMeta: { color: '#d8d2c6', fontSize: 12, marginTop: 1 },
+    eyebrow: { ...TYPE.eyebrow, color: C.mediaGold, marginBottom: 10 },
+    headline: { ...TYPE.hero, color: '#ffffff' },
+    headlineWide: { fontSize: 60, lineHeight: 68 },
+    headlineAccent: { color: C.mediaGold, fontStyle: 'italic', fontWeight: '500' },
+    subtitle: { ...TYPE.body, color: '#e4dfd4', marginBottom: 20 },
+    cta: {
         flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
         gap: 10,
-        marginTop: 14,
-    },
-    secondaryRowStacked: {
-        flexDirection: 'column',
-    },
-    secondaryButtonWide: {
-        flex: 1,
-    },
-    freePreviewButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        borderWidth: 1,
-        borderColor: A('lilac', 45),
-        borderRadius: 12,
-        paddingVertical: 12,
-        paddingHorizontal: 12,
-        backgroundColor: A('panel', 70),
-    },
-    freePreviewText: {
-        color: C.paleText2,
-        fontSize: 13,
-        fontWeight: '700',
-    },
-    signInButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        borderWidth: 1,
-        borderColor: 'rgba(148, 163, 184, 0.3)',
-        borderRadius: 12,
-        paddingVertical: 12,
-        paddingHorizontal: 12,
-        backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    },
-    signInText: {
-        color: '#e2e8f0',
-        fontSize: 13,
-        fontWeight: '700',
-    },
-    benefitsRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        justifyContent: 'center',
-        gap: 8,
-        marginTop: 20,
-    },
-    benefitChip: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        backgroundColor: A('accent', 12),
-        borderColor: A('violet', 30),
-        borderWidth: 1,
+        minHeight: 54,
         borderRadius: 999,
-        paddingHorizontal: 11,
-        paddingVertical: 6,
+        backgroundColor: C.accent,
     },
-    benefitText: {
-        color: '#e2e8f0',
-        fontSize: 11,
-        fontWeight: '600',
-    },
-    sections: {
-        width: '100%',
-        maxWidth: 520,
-        alignSelf: 'center',
-        paddingHorizontal: 20,
-        paddingTop: 12,
-        gap: 28,
-    },
-    sectionsWide: {
-        maxWidth: CONTENT_MAX_WIDTH,
-        paddingHorizontal: 40,
-        paddingTop: 8,
-        gap: 36,
-    },
-    errorBox: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        marginTop: 10,
-        paddingHorizontal: 4,
-    },
-    errorText: {
-        color: C.danger,
-        fontSize: 12,
-        fontWeight: '500',
-        flex: 1,
-    },
-    badgesRow: {
-        flexDirection: 'row',
+    ctaTitle: { color: C.onAccent, fontSize: 16, fontWeight: '700', letterSpacing: 0.3 },
+    signIn: { alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 16, marginTop: 4 },
+    signInText: { color: '#ece7de', fontSize: 14, fontWeight: '500', textDecorationLine: 'underline' },
+    benefits: { gap: 8 },
+    benefit: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    benefitRule: { width: 18, height: 1, backgroundColor: C.mediaGold },
+    benefitText: { color: '#d8d2c6', fontSize: 13 },
+    sections: { width: '100%', maxWidth: 520, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 22, gap: 40 },
+    sectionsWide: { maxWidth: CONTENT_MAX_WIDTH, paddingHorizontal: 40, gap: 52 },
+    previewSection: { width: '100%' },
+    sectionEyebrow: { ...TYPE.eyebrow, color: C.gold, marginBottom: 8 },
+    sectionTitle: { ...TYPE.display, color: C.strong },
+    sectionSub: { color: C.muted, fontSize: 13, lineHeight: 20, marginTop: 6 },
+    strip: { gap: 12, paddingTop: 18, paddingBottom: 14 },
+    card: { borderRadius: 16, overflow: 'hidden', backgroundColor: C.raised },
+    cardCenter: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+    cardIcon: {
+        width: 46,
+        height: 46,
+        borderRadius: 23,
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 14,
-        flexWrap: 'wrap',
-    },
-    badgeItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 5,
-    },
-    badgeDot: {
-        width: 7,
-        height: 7,
-        borderRadius: 4,
-    },
-    badgeLabel: {
-        color: C.muted,
-        fontSize: 11,
-        fontWeight: '600',
-    },
-    creatorRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 10,
-        marginBottom: 14,
-    },
-    creatorNameRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-    },
-    creatorName: {
-        color: '#ffffff',
-        fontSize: 15,
-        fontWeight: '800',
-    },
-    creatorMeta: {
-        color: '#cbd5e1',
-        fontSize: 12,
-        marginTop: 1,
-    },
-    previewSection: {
-        width: '100%',
-        gap: 12,
-    },
-    previewHead: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-    },
-    previewTitle: {
-        color: C.strong,
-        fontSize: 22,
-        fontWeight: '800',
-    },
-    previewSub: {
-        color: C.muted,
-        fontSize: 13,
-        marginTop: 2,
-    },
-    previewGrid: {
-        borderRadius: 14,
-        overflow: 'hidden',
-    },
-    previewMore: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        paddingVertical: 13,
-        borderRadius: 12,
         borderWidth: 1,
-        borderColor: A('lilac', 45),
-        backgroundColor: A('panel', 70),
+        borderColor: 'rgba(255, 255, 255, 0.5)',
+        backgroundColor: 'rgba(8, 7, 5, 0.45)',
     },
-    previewMoreText: {
-        color: C.paleText2,
-        fontSize: 14,
-        fontWeight: '700',
+    cardIconLocked: { borderColor: C.mediaGold },
+    cardChip: {
+        position: 'absolute',
+        left: 10,
+        bottom: 10,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.25)',
+        backgroundColor: 'rgba(8, 7, 5, 0.6)',
     },
+    cardChipText: { color: C.mediaGold, fontSize: 11, fontWeight: '600', letterSpacing: 0.5 },
+    previewMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10 },
+    previewMoreText: { color: C.violet, fontSize: 14, fontWeight: '600' },
+    badgesRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16, flexWrap: 'wrap' },
+    badgeItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    badgeLabel: { color: C.muted, fontSize: 11 },
 });
-

@@ -11,6 +11,8 @@ import { isDemoMode } from '../../lib/demo';
 import { ThemeChoice, ThemeGroup } from '../social/palettes';
 import { CustomTheme, ThemeGrid } from '../social/ThemePicker';
 import { C } from '../social/theme';
+import { fx } from '../social/motion';
+import { TYPE } from '../social/type';
 
 type Step = 'language' | 'age' | 'style';
 type Audience = 'her' | 'him' | 'any';
@@ -81,7 +83,7 @@ export const Onboarding: React.FC<Props> = ({ languageOnly, onDenied }) => {
     return (
         <Modal visible transparent animationType="fade" onRequestClose={() => undefined}>
             <View style={styles.overlay}>
-                <View style={[styles.card, step === 'style' && styles.cardStyle]}>
+                <View key={step} {...fx('rise1')} style={[styles.card, step === 'style' && styles.cardStyle]}>
                     <View style={styles.dots}>
                         {!languageOnly && firstVisit && STEPS.map((value) => (
                             <View key={value} style={[styles.dot, step === value && styles.dotActive]} />
@@ -163,19 +165,19 @@ export const Onboarding: React.FC<Props> = ({ languageOnly, onDenied }) => {
 };
 
 const styles = StyleSheet.create({
-    overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(2, 6, 23, 0.88)', padding: 14 },
+    overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(8, 7, 5, 0.88)', padding: 14 },
     card: {
         width: '100%', maxWidth: 380, maxHeight: '100%', backgroundColor: C.card, borderColor: C.borderStrong,
-        borderWidth: 1, borderRadius: 20, padding: 20,
+        borderWidth: 1, borderRadius: 24, padding: 22,
     },
     cardStyle: { maxWidth: 620 },
     dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginBottom: 12 },
     dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.raised },
-    dotActive: { width: 20, backgroundColor: C.accent },
-    age: { color: C.gold, fontSize: 38, fontWeight: '900', textAlign: 'center', marginBottom: 6 },
-    title: { color: C.strong, fontSize: 21, fontWeight: '800', textAlign: 'center' },
+    dotActive: { width: 20, backgroundColor: C.gold },
+    age: { ...TYPE.hero, color: C.gold, textAlign: 'center', marginBottom: 6 },
+    title: { ...TYPE.title, color: C.strong, textAlign: 'center' },
     subtitle: { color: C.slate, fontSize: 15, textAlign: 'center', marginTop: 4, marginBottom: 14 },
-    primary: { alignItems: 'center', backgroundColor: C.accent, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 10, marginTop: 10 },
+    primary: { alignItems: 'center', backgroundColor: C.accent, borderRadius: 999, paddingVertical: 14, paddingHorizontal: 10, marginTop: 10 },
     primaryText: { color: C.onAccent, fontSize: 16, fontWeight: '700', textAlign: 'center' },
     secondary: { backgroundColor: C.raised },
     secondaryText: { color: C.text },
@@ -186,7 +188,7 @@ const styles = StyleSheet.create({
     scroll: { flexGrow: 0, flexShrink: 1 },
     scrollContent: { gap: 12 },
     customToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 8 },
-    customText: { color: C.violet, fontSize: 14, fontWeight: '800' },
+    customText: { color: C.violet, fontSize: 14, fontWeight: '600' },
     hint: { color: C.faint, fontSize: 12, textAlign: 'center' },
     footer: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
     skip: { paddingHorizontal: 18, paddingVertical: 14 },

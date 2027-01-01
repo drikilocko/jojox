@@ -8,6 +8,7 @@ import { useVip } from '../../context/VipContext';
 import { activePlan, daysLeft } from '../../lib/social';
 import { PLANS, formatPlanPrice } from '../../lib/plans';
 import { A, C } from './theme';
+import { TYPE } from './type';
 
 export const SubscriptionCard: React.FC = () => {
     const { language } = useLanguage();
@@ -99,31 +100,31 @@ export const SubscriptionCard: React.FC = () => {
 
 const styles = StyleSheet.create({
     flex: { flex: 1 },
-    subCard: { borderRadius: 16, padding: 14, gap: 10, borderWidth: 1, borderColor: A('violet', 35) },
+    subCard: { borderRadius: 18, padding: 16, gap: 12, borderWidth: 1, borderColor: A('violet', 35) },
     subHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     subIcon: {
         width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
         backgroundColor: A('accent', 20),
     },
-    subLabel: { color: C.violet, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
-    subTitle: { color: C.text, fontSize: 17, fontWeight: '800' },
+    subLabel: { ...TYPE.eyebrow, color: C.violet },
+    subTitle: { ...TYPE.heading, color: C.text, marginTop: 2 },
     daysPill: {
         alignItems: 'center', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
         backgroundColor: A('success', 14), borderWidth: 1, borderColor: A('success', 40),
     },
     daysPillWarn: { backgroundColor: A('danger', 14), borderColor: A('danger', 45) },
-    daysValue: { color: C.text, fontSize: 18, fontWeight: '900' },
+    daysValue: { ...TYPE.heading, color: C.text },
     daysLabel: { color: C.soft, fontSize: 10, fontWeight: '600' },
     subText: { color: C.soft, fontSize: 13, lineHeight: 19 },
     subButtons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
     subPrimary: {
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 40,
-        paddingHorizontal: 10, borderRadius: 10,
+        paddingHorizontal: 10, borderRadius: 999,
     },
-    subPrimaryText: { color: '#ffffff', fontSize: 13, fontWeight: '800' },
+    subPrimaryText: { color: C.onGold, fontSize: 13, fontWeight: '700' },
     subSecondary: {
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 40,
-        paddingHorizontal: 10, borderRadius: 10, backgroundColor: A('ink', 10),
+        paddingHorizontal: 10, borderRadius: 999, backgroundColor: A('ink', 10),
     },
     subSecondaryText: { color: C.text, fontSize: 13, fontWeight: '700' },
 });

@@ -1,15 +1,16 @@
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Feather } from '@expo/vector-icons';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LocalizedText as Text, useLanguage } from '../../context/LanguageContext';
 import { useSocial } from '../../context/SocialContext';
 import { useVip } from '../../context/VipContext';
 import { activePlan } from '../../lib/social';
 import { PLANS, formatPlanPrice } from '../../lib/plans';
 import { A, C } from './theme';
+import { fx } from './motion';
+import { TYPE } from './type';
 
-/** "Passez en Premium pour plus de vidéos" (members) or "Abonnez-vous" (no plan). Nothing for Premium. */
+/** Inline card of the feed: "Passez en Premium" (members) or "Abonnez-vous" (no plan). Nothing for Premium. */
 export const UpsellBanner: React.FC = () => {
     const { language } = useLanguage();
     const en = language === 'en';
@@ -24,33 +25,39 @@ export const UpsellBanner: React.FC = () => {
     const price = formatPlanPrice(toPremium ? PLANS.premium : PLANS.standard, language);
 
     return (
-        <TouchableOpacity activeOpacity={0.9} onPress={() => openPayment(toPremium ? 'premium' : 'standard')} style={styles.wrap}>
-            <LinearGradient colors={[C.accentAlt, C.indigo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.upsell}>
-                <View style={styles.icon}>
-                    <Feather name={toPremium ? 'zap' : 'unlock'} size={18} color={C.mediaGold} />
-                </View>
-                <View style={{ flex: 1 }}>
-                    <Text style={styles.title}>
-                        {toPremium
-                            ? en ? 'Upgrade for more videos' : 'Passez en Premium pour plus de vidéos'
-                            : en ? 'Unlock every video' : 'Débloquez toutes les vidéos'}
-                    </Text>
-                    <Text style={styles.sub}>
-                        {toPremium
-                            ? lockedPremium > 0
-                                ? en
-                                    ? `${lockedPremium} Premium post${lockedPremium > 1 ? 's' : ''} waiting • ${price} / month`
-                                    : `${lockedPremium} publication${lockedPremium > 1 ? 's' : ''} Premium vous attend${lockedPremium > 1 ? 'ent' : ''} • ${price} / mois`
-                                : en ? `Exclusive Premium videos • ${price} / month` : `Vidéos Premium exclusives • ${price} / mois`
-                            : lockedAll > 0
-                                ? en
-                                    ? `${lockedAll} private post${lockedAll > 1 ? 's' : ''} • from ${price} / month`
-                                    : `${lockedAll} publication${lockedAll > 1 ? 's' : ''} privée${lockedAll > 1 ? 's' : ''} • dès ${price} / mois`
-                                : en ? `From ${price} / month` : `Dès ${price} / mois`}
-                    </Text>
-                </View>
-                <Feather name="chevron-right" size={20} color={C.onAccent} />
-            </LinearGradient>
+        <TouchableOpacity
+            {...fx('press', 'sheen')}
+            activeOpacity={0.9}
+            onPress={() => openPayment(toPremium ? 'premium' : 'standard')}
+            style={styles.upsell}
+            accessibilityRole="button"
+        >
+            <View style={styles.eyebrowRow}>
+                <MaterialCommunityIcons name="crown-outline" size={15} color={C.gold} />
+                <Text style={styles.eyebrow}>{toPremium ? 'Premium' : en ? 'Private circle' : 'Cercle privé'}</Text>
+            </View>
+            <Text style={styles.title}>
+                {toPremium
+                    ? en ? 'Upgrade for more videos' : 'Passez en Premium pour plus de vidéos'
+                    : en ? 'Unlock every video' : 'Débloquez toutes les vidéos'}
+            </Text>
+            <Text style={styles.sub}>
+                {toPremium
+                    ? lockedPremium > 0
+                        ? en
+                            ? `${lockedPremium} Premium post${lockedPremium > 1 ? 's' : ''} waiting • ${price} / month`
+                            : `${lockedPremium} publication${lockedPremium > 1 ? 's' : ''} Premium vous attend${lockedPremium > 1 ? 'ent' : ''} • ${price} / mois`
+                        : en ? `Exclusive Premium videos • ${price} / month` : `Vidéos Premium exclusives • ${price} / mois`
+                    : lockedAll > 0
+                        ? en
+                            ? `${lockedAll} private post${lockedAll > 1 ? 's' : ''} • from ${price} / month`
+                            : `${lockedAll} publication${lockedAll > 1 ? 's' : ''} privée${lockedAll > 1 ? 's' : ''} • dès ${price} / mois`
+                        : en ? `From ${price} / month` : `Dès ${price} / mois`}
+            </Text>
+            <View style={styles.cta}>
+                <Text style={styles.ctaText}>{toPremium ? (en ? 'Go Premium' : 'Passer Premium') : (en ? 'See the plans' : 'Voir les formules')}</Text>
+                <Feather name="arrow-right" size={15} color={C.onAccent} />
+            </View>
         </TouchableOpacity>
     );
 };
@@ -72,38 +79,32 @@ export const BlockedNotice: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-    wrap: {
-        marginHorizontal: 12,
-        marginVertical: 10,
-    },
     upsell: {
-        flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
-        padding: 12,
-        borderRadius: 14,
+        marginHorizontal: 10,
+        marginVertical: 14,
+        paddingHorizontal: 20,
+        paddingVertical: 24,
+        borderRadius: 18,
         borderWidth: 1,
         borderColor: A('gold', 35),
+        backgroundColor: C.surface,
     },
-    icon: {
-        width: 36,
-        height: 36,
-        borderRadius: 11,
+    eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+    eyebrow: { ...TYPE.eyebrow, color: C.gold },
+    title: { ...TYPE.title, color: C.strong, textAlign: 'center', marginTop: 10 },
+    sub: { color: C.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 6 },
+    cta: {
+        flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'rgba(0, 0, 0, 0.22)',
+        gap: 8,
+        marginTop: 16,
+        paddingHorizontal: 22,
+        paddingVertical: 11,
+        borderRadius: 999,
+        backgroundColor: C.accent,
     },
-    title: {
-        color: C.onAccent,
-        fontSize: 14,
-        fontWeight: '800',
-    },
-    sub: {
-        color: 'rgba(255, 255, 255, 0.82)',
-        fontSize: 12,
-        fontWeight: '600',
-        marginTop: 2,
-    },
+    ctaText: { color: C.onAccent, fontSize: 14, fontWeight: '700' },
     blocked: {
         flexDirection: 'row',
         alignItems: 'flex-start',

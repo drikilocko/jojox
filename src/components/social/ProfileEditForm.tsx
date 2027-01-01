@@ -90,5 +90,5 @@ const styles = StyleSheet.create({
     counter: { color: C.faint, fontSize: 12, textAlign: 'right' },
     error: { color: C.danger, fontSize: 13 },
     saveButton: { alignItems: 'center', justifyContent: 'center', height: 44, borderRadius: 10, marginTop: 6 },
-    saveText: { color: C.onAccent, fontSize: 15, fontWeight: '800' },
+    saveText: { color: C.onAccent, fontSize: 15, fontWeight: '700' },
 });

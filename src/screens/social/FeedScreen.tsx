@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { LocalizedText as Text, useLanguage } from '../../context/LanguageContext';
 import { useSocial } from '../../context/SocialContext';
@@ -8,6 +8,11 @@ import { FeedPost } from '../../components/social/FeedPost';
 import { StoriesRow } from '../../components/social/StoriesRow';
 import { BlockedNotice, UpsellBanner } from '../../components/social/Banners';
 import { C, FEED_MAX_WIDTH } from '../../components/social/theme';
+import { FeedSkeleton, fx } from '../../components/social/motion';
+import { TYPE } from '../../components/social/type';
+
+/** The plans card comes after this many posts. */
+const UPSELL_AFTER = 3;
 
 export const FeedScreen: React.FC<{ header?: React.ReactNode; onOpenCreator?: () => void }> = ({ header, onOpenCreator }) => {
     const { language } = useLanguage();
@@ -21,10 +26,9 @@ export const FeedScreen: React.FC<{ header?: React.ReactNode; onOpenCreator?: ()
             <View style={styles.column}>
                 <StoriesRow />
                 <BlockedNotice />
-                <UpsellBanner />
 
                 {loading && videos.length === 0 ? (
-                    <ActivityIndicator color={C.violet} size="large" style={{ marginTop: 60 }} />
+                    <FeedSkeleton />
                 ) : error && videos.length === 0 ? (
                     <View style={styles.state}>
                         <Feather name="wifi-off" size={28} color={C.faint} />
@@ -41,8 +45,13 @@ export const FeedScreen: React.FC<{ header?: React.ReactNode; onOpenCreator?: ()
                     </View>
                 ) : (
                     <>
-                        {videos.map((video) => (
-                            <FeedPost key={video.id} video={video} onOpenCreator={onOpenCreator ?? (() => setTab('jojo'))} />
+                        {videos.map((video, index) => (
+                            <React.Fragment key={video.id}>
+                                <View {...fx('fade')}>
+                                    <FeedPost video={video} onOpenCreator={onOpenCreator ?? (() => setTab('jojo'))} />
+                                </View>
+                                {index === Math.min(UPSELL_AFTER, videos.length) - 1 && <UpsellBanner />}
+                            </React.Fragment>
                         ))}
                         <View style={styles.end}>
                             <Feather name="check-circle" size={26} color={C.violet} />
@@ -76,9 +85,9 @@ const styles = StyleSheet.create({
         paddingHorizontal: 24,
     },
     stateTitle: {
+        ...TYPE.title,
         color: C.text,
-        fontSize: 17,
-        fontWeight: '800',
+        textAlign: 'center',
     },
     stateText: {
         color: C.muted,

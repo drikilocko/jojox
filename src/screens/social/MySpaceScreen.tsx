@@ -12,6 +12,8 @@ import { BlockedNotice } from '../../components/social/Banners';
 import { ProfileEditForm } from '../../components/social/ProfileEditForm';
 import { SubscriptionCard } from '../../components/social/SubscriptionCard';
 import { C, PROFILE_MAX_WIDTH } from '../../components/social/theme';
+import { GridSkeleton } from '../../components/social/motion';
+import { TYPE } from '../../components/social/type';
 
 /** Opens the browser file picker and resolves with the chosen image (web only). */
 const pickImageFile = (): Promise<File | null> => new Promise((resolve) => {
@@ -96,7 +98,7 @@ export const MySpaceScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpen
                     <TouchableOpacity onPress={() => { void changeAvatar(); }} activeOpacity={0.85} accessibilityLabel={en ? 'Change profile photo' : 'Changer la photo de profil'}>
                         <Avatar uri={account.avatarUrl} name={account.username} size={86} />
                         <View style={styles.avatarPlus}>
-                            {uploading ? <ActivityIndicator size="small" color="#ffffff" /> : <Feather name="plus" size={14} color="#ffffff" />}
+                            {uploading ? <ActivityIndicator size="small" color={C.onAccent} /> : <Feather name="plus" size={14} color={C.onAccent} />}
                         </View>
                     </TouchableOpacity>
                     <View style={styles.stats}>
@@ -147,17 +149,17 @@ export const MySpaceScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpen
 
                 <View style={styles.tabs}>
                     <TouchableOpacity style={[styles.tab, tab === 'saved' && styles.tabActive]} onPress={() => setTab('saved')}>
-                        <MaterialCommunityIcons name={tab === 'saved' ? 'bookmark' : 'bookmark-outline'} size={20} color={tab === 'saved' ? C.text : C.faint} />
+                        <MaterialCommunityIcons name={tab === 'saved' ? 'bookmark' : 'bookmark-outline'} size={20} color={tab === 'saved' ? C.gold : C.faint} />
                         <Text style={[styles.tabText, tab === 'saved' && { color: C.text }]}>{en ? 'Saved' : 'Enregistrés'}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={[styles.tab, tab === 'liked' && styles.tabActive]} onPress={() => setTab('liked')}>
-                        <MaterialCommunityIcons name={tab === 'liked' ? 'heart' : 'heart-outline'} size={20} color={tab === 'liked' ? C.text : C.faint} />
+                        <MaterialCommunityIcons name={tab === 'liked' ? 'heart' : 'heart-outline'} size={20} color={tab === 'liked' ? C.gold : C.faint} />
                         <Text style={[styles.tabText, tab === 'liked' && { color: C.text }]}>J’aime</Text>
                     </TouchableOpacity>
                 </View>
 
                 {(tab === 'saved' ? savedIds : likedIds) === null ? (
-                    <ActivityIndicator color={C.violet} style={{ marginVertical: 30 }} />
+                    <GridSkeleton count={6} />
                 ) : (
                     <PostGrid
                         videos={shown}
@@ -178,7 +180,7 @@ const styles = StyleSheet.create({
     content: { paddingBottom: 30 },
     column: { width: '100%', maxWidth: PROFILE_MAX_WIDTH, alignSelf: 'center' },
     topBar: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
-    topUsername: { color: C.text, fontSize: 20, fontWeight: '800' },
+    topUsername: { ...TYPE.title, color: C.text },
     iconButton: { padding: 6 },
     badge: {
         position: 'absolute', top: 0, right: 0, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4,
@@ -192,17 +194,17 @@ const styles = StyleSheet.create({
     },
     stats: { flex: 1, flexDirection: 'row', justifyContent: 'space-around' },
     stat: { alignItems: 'center' },
-    statValue: { color: C.text, fontSize: 17, fontWeight: '800' },
-    statLabel: { color: C.soft, fontSize: 13 },
+    statValue: { ...TYPE.heading, color: C.text },
+    statLabel: { color: C.muted, fontSize: 12 },
     bioBlock: { paddingHorizontal: 16, gap: 2 },
     nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    displayName: { color: C.text, fontSize: 15, fontWeight: '700' },
+    displayName: { ...TYPE.heading, color: C.strong },
     email: { color: C.muted, fontSize: 13 },
     bio: { color: C.soft, fontSize: 14, lineHeight: 20, marginTop: 4 },
     buttons: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 14 },
     flex: { flex: 1 },
-    secondary: { alignItems: 'center', justifyContent: 'center', height: 38, borderRadius: 10, backgroundColor: C.raised },
-    secondaryText: { color: C.text, fontSize: 14, fontWeight: '700' },
+    secondary: { alignItems: 'center', justifyContent: 'center', height: 42, borderRadius: 999, borderWidth: 1, borderColor: C.borderStrong },
+    secondaryText: { color: C.text, fontSize: 14, fontWeight: '600' },
     form: {
         marginHorizontal: 16, marginBottom: 14, padding: 14, gap: 6, borderRadius: 14,
         backgroundColor: C.surface, borderWidth: 1, borderColor: C.border,
@@ -212,6 +214,6 @@ const styles = StyleSheet.create({
         flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11,
         borderBottomWidth: 1.5, borderBottomColor: 'transparent',
     },
-    tabActive: { borderBottomColor: C.text },
-    tabText: { color: C.faint, fontSize: 13, fontWeight: '700' },
+    tabActive: { borderBottomColor: C.gold },
+    tabText: { color: C.faint, fontSize: 13, fontWeight: '600' },
 });

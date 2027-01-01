@@ -18,6 +18,8 @@ import { useVip } from '../../context/VipContext';
 import { addComment, deleteComment, listComments, SocialError, timeAgo, VideoComment } from '../../lib/social';
 import { Avatar, CreatorAvatar } from './Avatar';
 import { C } from './theme';
+import { Skeleton } from './motion';
+import { TYPE } from './type';
 
 const MAX_LENGTH = 500;
 
@@ -190,7 +192,17 @@ export const CommentsSheet: React.FC<{ videoId: string; onClose: () => void }> =
                             </View>
                         )}
                         {loading ? (
-                            <ActivityIndicator color={C.violet} style={{ marginTop: 30 }} />
+                            <View style={styles.skeletons}>
+                                {[0, 1, 2].map((key) => (
+                                    <View key={key} style={styles.skeletonRow}>
+                                        <Skeleton width={34} height={34} radius={17} />
+                                        <View style={styles.skeletonLines}>
+                                            <Skeleton width={90} height={10} />
+                                            <Skeleton width="70%" />
+                                        </View>
+                                    </View>
+                                ))}
+                            </View>
                         ) : loadError ? (
                             <View style={styles.empty}>
                                 <Text style={styles.emptyText}>{en ? 'Unable to load the comments.' : 'Impossible de charger les commentaires.'}</Text>
@@ -289,8 +301,8 @@ const styles = StyleSheet.create({
         maxHeight: '82%',
         minHeight: '55%',
         backgroundColor: C.surface,
-        borderTopLeftRadius: 20,
-        borderTopRightRadius: 20,
+        borderTopLeftRadius: 26,
+        borderTopRightRadius: 26,
         borderWidth: 1,
         borderColor: C.border,
         paddingBottom: 8,
@@ -312,9 +324,8 @@ const styles = StyleSheet.create({
         borderBottomColor: C.border,
     },
     title: {
-        color: C.text,
-        fontSize: 15,
-        fontWeight: '700',
+        ...TYPE.heading,
+        color: C.strong,
     },
     close: {
         position: 'absolute',
@@ -398,15 +409,17 @@ const styles = StyleSheet.create({
         fontSize: 12,
         fontWeight: '700',
     },
+    skeletons: { gap: 18, padding: 14 },
+    skeletonRow: { flexDirection: 'row', gap: 10 },
+    skeletonLines: { flex: 1, gap: 8, justifyContent: 'center' },
     empty: {
         alignItems: 'center',
         paddingVertical: 36,
         gap: 6,
     },
     emptyTitle: {
+        ...TYPE.title,
         color: C.text,
-        fontSize: 18,
-        fontWeight: '800',
     },
     emptyText: {
         color: C.muted,

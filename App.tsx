@@ -37,16 +37,17 @@ import { ResetPasswordScreen } from './src/screens/auth/ResetPasswordScreen';
 import { LanguageProvider, LocalizedText, useLanguage } from './src/context/LanguageContext';
 import { installWebScrollbar } from './src/lib/webScrollbar';
 import { installWebInputFocus } from './src/lib/webInputFocus';
+import { installWebDesign } from './src/lib/webDesign';
+import { Wordmark } from './src/components/social/motion';
 
 installWebInputFocus();
 installWebScrollbar();
+installWebDesign();
 
 const Splash: React.FC = () => (
     <View style={styles.loadingScreen}>
-        <View style={styles.loadingMark}>
-            <Text style={styles.loadingMarkText}>J</Text>
-        </View>
-        <ActivityIndicator size="small" color={C.lilac} />
+        <Wordmark size={42} />
+        <ActivityIndicator size="small" color={C.gold} />
     </View>
 );
 

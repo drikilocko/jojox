@@ -5,6 +5,7 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LocalizedText as Text, useLanguage } from '../../context/LanguageContext';
 import { FeedVideo, formatCount } from '../../lib/social';
 import { C } from './theme';
+import { fx } from './motion';
 
 interface PostGridProps {
     videos: FeedVideo[];
@@ -30,6 +31,7 @@ export const PostGrid: React.FC<PostGridProps> = ({ videos, onOpen, emptyText })
                 <TouchableOpacity
                     key={video.id}
                     style={styles.cell}
+                    {...fx('press')}
                     activeOpacity={0.85}
                     onPress={() => onOpen(index)}
                     accessibilityLabel={video.title}
@@ -45,14 +47,25 @@ export const PostGrid: React.FC<PostGridProps> = ({ videos, onOpen, emptyText })
                         ) : (
                             <LinearGradient colors={[C.media3, '#111827']} style={StyleSheet.absoluteFill} />
                         )}
-                        {video.locked && <View style={[StyleSheet.absoluteFill, styles.lockShade]} />}
+                        {video.locked && (
+                            <>
+                                <View style={[StyleSheet.absoluteFill, styles.lockShade]} />
+                                <View {...fx('sheen')} pointerEvents="none" style={StyleSheet.absoluteFill} />
+                                <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.lockCenter]}>
+                                    <View style={styles.lockCircle}>
+                                        {video.visibility === 'premium'
+                                            ? <MaterialCommunityIcons name="crown-outline" size={18} color={C.mediaGold} />
+                                            : <Feather name="lock" size={15} color={C.mediaGold} />}
+                                    </View>
+                                    <Text style={styles.lockLabel}>
+                                        {video.visibility === 'premium' ? 'Premium' : language === 'en' ? 'Members' : 'Membres'}
+                                    </Text>
+                                </View>
+                            </>
+                        )}
                         <View style={styles.topRight}>
                             {video.pinned && <MaterialCommunityIcons name="pin" size={15} color="#ffffff" style={styles.shadow} />}
-                            {video.locked ? (
-                                video.visibility === 'premium'
-                                    ? <MaterialCommunityIcons name="crown" size={16} color={C.mediaGold} style={styles.shadow} />
-                                    : <Feather name="lock" size={14} color="#ffffff" style={styles.shadow} />
-                            ) : (
+                            {!video.locked && (
                                 <Feather name={video.mediaType === 'photo' ? 'image' : 'play'} size={14} color="#ffffff" style={styles.shadow} />
                             )}
                         </View>
@@ -73,21 +86,34 @@ const styles = StyleSheet.create({
     grid: {
         flexDirection: 'row',
         flexWrap: 'wrap',
-        marginHorizontal: -1,
+        paddingHorizontal: 1,
     },
     cell: {
         width: '33.3333%',
-        padding: 1,
+        padding: 2,
     },
     tile: {
         width: '100%',
         aspectRatio: 3 / 4,
         backgroundColor: C.raised,
         overflow: 'hidden',
+        borderRadius: 8,
     },
     lockShade: {
-        backgroundColor: 'rgba(7, 9, 15, 0.35)',
+        backgroundColor: 'rgba(10, 9, 8, 0.4)',
     },
+    lockCenter: { alignItems: 'center', justifyContent: 'center', gap: 7 },
+    lockCircle: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderWidth: 1,
+        borderColor: C.mediaGold,
+        backgroundColor: 'rgba(10, 9, 8, 0.5)',
+    },
+    lockLabel: { color: C.mediaGold, fontSize: 10, fontWeight: '600', letterSpacing: 1.2 },
     topRight: {
         position: 'absolute',
         top: 6,

@@ -28,6 +28,8 @@ import {
 import { SocialError } from '../../lib/social';
 import { CreatorAvatar } from '../../components/social/Avatar';
 import { A, C } from '../../components/social/theme';
+import { fx } from '../../components/social/motion';
+import { TYPE } from '../../components/social/type';
 
 const timeOf = (iso: string, language: 'fr' | 'en') =>
     new Date(iso).toLocaleTimeString(language === 'en' ? 'en-US' : 'fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -99,7 +101,7 @@ export const ChatScreen: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         const grouped = previous && previous.fromAdmin === message.fromAdmin
             && Date.parse(message.createdAt) - Date.parse(previous.createdAt) < 5 * 60000;
         return (
-            <View key={message.id} style={[styles.messageRow, mine ? styles.rowMine : styles.rowTheirs, !grouped && { marginTop: 10 }]}>
+            <View key={message.id} {...fx('fade')} style={[styles.messageRow, mine ? styles.rowMine : styles.rowTheirs, !grouped && { marginTop: 10 }]}>
                 {!mine && (
                     <View style={styles.bubbleAvatar}>
                         {!grouped && <CreatorAvatar uri={creator.avatarUrl} size={26} />}
@@ -137,7 +139,7 @@ export const ChatScreen: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                     <View style={{ flex: 1 }}>
                         <View style={styles.nameRow}>
                             <Text style={styles.name}>{creator.displayName}</Text>
-                            <MaterialCommunityIcons name="star-four-points" size={12} color={C.gold} />
+                            <MaterialCommunityIcons name="check-decagram" size={14} color={C.gold} />
                         </View>
                         <Text style={styles.handle}>{creator.username}</Text>
                     </View>
@@ -217,14 +219,15 @@ export const ChatScreen: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                                 blurOnSubmit={false}
                             />
                             <TouchableOpacity
+                                {...fx('press')}
                                 onPress={() => { void send(); }}
                                 disabled={!body.trim() || sending}
                                 style={[styles.sendButton, (!body.trim() || sending) && { opacity: 0.45 }]}
                                 accessibilityLabel={en ? 'Send' : 'Envoyer'}
                             >
                                 {sending
-                                    ? <ActivityIndicator color="#ffffff" size="small" />
-                                    : <Feather name="send" size={18} color="#ffffff" />}
+                                    ? <ActivityIndicator color={C.onAccent} size="small" />
+                                    : <Feather name="send" size={18} color={C.onAccent} />}
                             </TouchableOpacity>
                         </View>
                     </View>
@@ -257,9 +260,9 @@ const styles = StyleSheet.create({
         gap: 4,
     },
     name: {
-        color: C.text,
-        fontSize: 15,
-        fontWeight: '700',
+        ...TYPE.heading,
+        fontSize: 17,
+        color: C.strong,
     },
     handle: {
         color: C.muted,
@@ -301,10 +304,9 @@ const styles = StyleSheet.create({
         paddingVertical: 20,
     },
     introName: {
-        color: C.text,
-        fontSize: 18,
-        fontWeight: '800',
-        marginTop: 6,
+        ...TYPE.title,
+        color: C.strong,
+        marginTop: 8,
     },
     muted: {
         color: C.muted,
@@ -343,7 +345,9 @@ const styles = StyleSheet.create({
         borderBottomRightRadius: 6,
     },
     bubbleTheirs: {
-        backgroundColor: C.raised,
+        backgroundColor: C.surface,
+        borderWidth: 1,
+        borderColor: C.border,
         borderBottomLeftRadius: 6,
     },
     bubbleText: {
@@ -352,9 +356,10 @@ const styles = StyleSheet.create({
         lineHeight: 21,
     },
     bubbleTextMine: {
-        color: '#ffffff',
+        color: C.onAccent,
         fontSize: 15,
         lineHeight: 21,
+        fontWeight: '500',
     },
     meta: {
         color: C.faint,
@@ -380,9 +385,9 @@ const styles = StyleSheet.create({
         borderRadius: 999,
     },
     gateButtonText: {
-        color: '#ffffff',
+        color: C.onAccent,
         fontSize: 15,
-        fontWeight: '800',
+        fontWeight: '700',
     },
     error: {
         color: C.danger,

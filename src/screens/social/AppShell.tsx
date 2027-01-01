@@ -8,18 +8,13 @@ import { AppTab, useVip } from '../../context/VipContext';
 import { Avatar, CreatorAvatar } from '../../components/social/Avatar';
 import { NavItem, NavShell } from '../../components/nav/NavShell';
 import { C, WIDE_BREAKPOINT } from '../../components/social/theme';
+import { fx, Wordmark } from '../../components/social/motion';
 import { demoParam } from '../../lib/demo';
 import { FeedScreen } from './FeedScreen';
 import { ReelsScreen } from './ReelsScreen';
 import { CreatorProfileScreen } from './CreatorProfileScreen';
 import { MySpaceScreen } from './MySpaceScreen';
 import { SettingsPage, SettingsScreen } from './SettingsScreen';
-
-const Wordmark: React.FC<{ size?: number }> = ({ size = 26 }) => (
-    <Text style={[styles.wordmark, { fontSize: size }]}>
-        Jojo<Text style={[styles.wordmark, { fontSize: size, color: C.gold }]}>.</Text>
-    </Text>
-);
 
 // ?demo=fr&settings=1 (or =password, =appearance, =profile) opens the settings directly.
 const initialSettings = (): SettingsPage | null => {
@@ -50,9 +45,9 @@ export const AppShell: React.FC = () => {
 
     const items: NavItem[] = [
         tabItem('feed', en ? 'Home' : 'Accueil',
-            (active) => <MaterialCommunityIcons name={active ? 'home-variant' : 'home-variant-outline'} size={27} color={C.text} />),
+            (active) => <MaterialCommunityIcons name={active ? 'home-variant' : 'home-variant-outline'} size={27} color={active ? C.violet : C.muted} />),
         tabItem('reels', 'Reels',
-            (active) => <MaterialCommunityIcons name={active ? 'play-box-multiple' : 'play-box-multiple-outline'} size={26} color={C.text} />),
+            (active) => <MaterialCommunityIcons name={active ? 'play-box-multiple' : 'play-box-multiple-outline'} size={26} color={active ? C.violet : C.muted} />),
         tabItem('jojo', 'Jojo', (active) => (
             <View style={[styles.avatarIcon, active && styles.avatarIconActive]}>
                 <CreatorAvatar uri={creator.avatarUrl} size={24} />
@@ -117,21 +112,24 @@ export const AppShell: React.FC = () => {
                 soft: C.soft,
                 dot: C.gold,
                 badge: C.like,
+                refined: true,
             }}
-            brand={(labels) => (labels ? <Wordmark size={28} /> : <Text style={[styles.wordmark, { fontSize: 26 }]}>J</Text>)}
+            brand={(labels) => <Wordmark size={labels ? 30 : 26} short={!labels} />}
             railItems={railItems}
             barItems={items}
         >
-            {screen}
+            {/* A short fade between tabs and settings pages. */}
+            <View key={settings ?? tab} {...fx('fade')} style={styles.screen}>
+                {screen}
+            </View>
         </NavShell>
     );
 };
 
 const styles = StyleSheet.create({
-    wordmark: {
-        color: C.text,
-        fontWeight: '900',
-        letterSpacing: -0.5,
+    screen: {
+        flex: 1,
+        minHeight: 0,
     },
     phoneHeader: {
         flexDirection: 'row',
@@ -172,6 +170,6 @@ const styles = StyleSheet.create({
         borderColor: 'transparent',
     },
     avatarIconActive: {
-        borderColor: C.text,
+        borderColor: C.gold,
     },
 });

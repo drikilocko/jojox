@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LocalizedText as Text, useLanguage } from '../../context/LanguageContext';
@@ -9,6 +9,8 @@ import { activePlan, formatCount } from '../../lib/social';
 import { CreatorAvatar } from '../../components/social/Avatar';
 import { PostGrid } from '../../components/social/PostGrid';
 import { C, PROFILE_MAX_WIDTH } from '../../components/social/theme';
+import { fx, GridSkeleton } from '../../components/social/motion';
+import { TYPE } from '../../components/social/type';
 
 export const CreatorProfileScreen: React.FC = () => {
     const { language } = useLanguage();
@@ -36,7 +38,7 @@ export const CreatorProfileScreen: React.FC = () => {
             <View style={styles.column}>
                 <View style={styles.topBar}>
                     <Text style={styles.topUsername}>{creator.username}</Text>
-                    <MaterialCommunityIcons name="star-four-points" size={14} color={C.gold} />
+                    <MaterialCommunityIcons name="check-decagram" size={16} color={C.gold} />
                 </View>
 
                 <View style={styles.headRow}>
@@ -70,7 +72,7 @@ export const CreatorProfileScreen: React.FC = () => {
 
                 <View style={styles.buttons}>
                     {plan === 'none' ? (
-                        <TouchableOpacity style={styles.flex} onPress={() => openPayment('standard')} activeOpacity={0.88}>
+                        <TouchableOpacity {...fx('press', 'sheen')} style={[styles.flex, styles.primaryWrap]} onPress={() => openPayment('standard')} activeOpacity={0.88}>
                             <LinearGradient colors={[C.accent, C.accentDeep]} style={styles.primary}>
                                 <Text style={styles.primaryText}>{en ? 'Subscribe' : 'S’abonner'}</Text>
                             </LinearGradient>
@@ -78,6 +80,7 @@ export const CreatorProfileScreen: React.FC = () => {
                     ) : (
                         <TouchableOpacity
                             style={[styles.flex, styles.secondary]}
+                            {...fx('press')}
                             onPress={() => plan === 'standard' && openPayment('premium')}
                             activeOpacity={plan === 'standard' ? 0.8 : 1}
                         >
@@ -87,7 +90,7 @@ export const CreatorProfileScreen: React.FC = () => {
                             </Text>
                         </TouchableOpacity>
                     )}
-                    <TouchableOpacity style={[styles.flex, styles.secondary]} onPress={openChat} activeOpacity={0.8}>
+                    <TouchableOpacity {...fx('press')} style={[styles.flex, styles.secondary]} onPress={openChat} activeOpacity={0.8}>
                         <Feather name="message-circle" size={15} color={C.text} />
                         <Text style={styles.secondaryText}>{status === 'signed-in' ? 'Message' : (en ? 'Sign in' : 'Connexion')}</Text>
                     </TouchableOpacity>
@@ -97,14 +100,14 @@ export const CreatorProfileScreen: React.FC = () => {
                     {(['all', 'premium'] as const).map((key) => (
                         <TouchableOpacity key={key} style={[styles.tab, filter === key && styles.tabActive]} onPress={() => setFilter(key)}>
                             {key === 'all'
-                                ? <Feather name="grid" size={20} color={filter === key ? C.text : C.faint} />
+                                ? <Feather name="grid" size={20} color={filter === key ? C.gold : C.faint} />
                                 : <MaterialCommunityIcons name="crown-outline" size={22} color={filter === key ? C.gold : C.faint} />}
                         </TouchableOpacity>
                     ))}
                 </View>
 
                 {loading && videos.length === 0 ? (
-                    <ActivityIndicator color={C.violet} style={{ marginTop: 40 }} />
+                    <GridSkeleton />
                 ) : (
                     <PostGrid
                         videos={shown}
@@ -141,9 +144,8 @@ const styles = StyleSheet.create({
         paddingBottom: 6,
     },
     topUsername: {
+        ...TYPE.title,
         color: C.text,
-        fontSize: 20,
-        fontWeight: '800',
     },
     headRow: {
         flexDirection: 'row',
@@ -161,32 +163,31 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     statValue: {
+        ...TYPE.title,
         color: C.text,
-        fontSize: 18,
-        fontWeight: '800',
     },
     statLabel: {
-        color: C.soft,
-        fontSize: 13,
+        color: C.muted,
+        fontSize: 12,
     },
     bioBlock: {
         paddingHorizontal: 16,
         gap: 2,
     },
     displayName: {
-        color: C.text,
-        fontSize: 15,
-        fontWeight: '700',
+        ...TYPE.heading,
+        color: C.strong,
     },
     category: {
-        color: C.muted,
-        fontSize: 13,
+        ...TYPE.eyebrow,
+        color: C.gold,
+        marginTop: 2,
     },
     bio: {
         color: C.soft,
         fontSize: 14,
-        lineHeight: 20,
-        marginTop: 4,
+        lineHeight: 22,
+        marginTop: 8,
     },
     buttons: {
         flexDirection: 'row',
@@ -197,30 +198,32 @@ const styles = StyleSheet.create({
     flex: {
         flex: 1,
     },
+    primaryWrap: { borderRadius: 999 },
     primary: {
         alignItems: 'center',
         justifyContent: 'center',
-        height: 38,
-        borderRadius: 10,
+        height: 42,
+        borderRadius: 999,
     },
     primaryText: {
-        color: '#ffffff',
+        color: C.onAccent,
         fontSize: 14,
-        fontWeight: '800',
+        fontWeight: '700',
     },
     secondary: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 6,
-        height: 38,
-        borderRadius: 10,
-        backgroundColor: C.raised,
+        height: 42,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: C.borderStrong,
     },
     secondaryText: {
         color: C.text,
         fontSize: 14,
-        fontWeight: '700',
+        fontWeight: '600',
     },
     tabs: {
         flexDirection: 'row',
@@ -235,6 +238,6 @@ const styles = StyleSheet.create({
         borderBottomColor: 'transparent',
     },
     tabActive: {
-        borderBottomColor: C.text,
+        borderBottomColor: C.gold,
     },
 });
