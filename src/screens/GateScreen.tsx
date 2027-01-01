@@ -273,7 +273,7 @@ const styles = StyleSheet.create({
     eyebrow: { ...TYPE.eyebrow, color: C.mediaGold, marginBottom: 10 },
     headline: { ...TYPE.hero, color: '#ffffff' },
     headlineWide: { fontSize: 60, lineHeight: 68 },
-    headlineAccent: { color: C.mediaGold, fontStyle: 'italic', fontWeight: '500' },
+    headlineAccent: { color: C.mediaGold, fontWeight: '500' },
     subtitle: { ...TYPE.body, color: '#e4dfd4', marginBottom: 20 },
     cta: {
         flexDirection: 'row',

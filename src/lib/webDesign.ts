@@ -4,14 +4,14 @@
 const FONT_ID = 'jojo-fonts';
 const STYLE_ID = 'jojo-motion';
 
-const FONT_URL = 'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap';
+const FONT_URL = 'https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&display=swap';
 
 const CSS = `
 @keyframes jj-spin { to { transform: rotate(360deg); } }
 @keyframes jj-sheen { 0% { transform: translateX(-70%); } 60%, 100% { transform: translateX(70%); } }
 @keyframes jj-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 @keyframes jj-breathe {
-    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--jj-mediaGold, #ecd8a6) 45%, transparent); }
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--jj-mediaGold, #c4b5fd) 45%, transparent); }
     50% { box-shadow: 0 0 0 10px transparent; }
 }
 @keyframes jj-fade { from { opacity: 0; transform: translateY(8px); } }
@@ -30,7 +30,7 @@ const CSS = `
     right: -50%;
     pointer-events: none;
     background: linear-gradient(112deg, transparent 40%,
-        color-mix(in srgb, var(--jj-mediaGold, #ecd8a6) 24%, transparent) 50%, transparent 60%);
+        color-mix(in srgb, var(--jj-mediaGold, #c4b5fd) 24%, transparent) 50%, transparent 60%);
     animation: jj-sheen 6s ease-in-out infinite;
 }
 
@@ -59,7 +59,7 @@ const CSS = `
 [data-fx~="press"]:active { transform: scale(.96); }
 
 [data-fx~="field"] { transition: border-color .2s ease; }
-[data-fx~="field"]:focus-within { border-color: var(--jj-accent, #dfc48f); }
+[data-fx~="field"]:focus-within { border-color: var(--jj-accent, #8b5cf6); }
 
 @media (prefers-reduced-motion: reduce) {
     [data-fx], [data-fx]::after { animation: none !important; transition: none !important; }
