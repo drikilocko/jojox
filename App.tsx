@@ -29,9 +29,11 @@ import { AuthScreen } from './src/screens/auth/AuthScreen';
 import { UsernameScreen } from './src/screens/auth/UsernameScreen';
 import { ResetPasswordScreen } from './src/screens/auth/ResetPasswordScreen';
 import { LanguageProvider, LocalizedText, useLanguage } from './src/context/LanguageContext';
+import { installWebScrollbar } from './src/lib/webScrollbar';
 import { installWebInputFocus } from './src/lib/webInputFocus';
 
 installWebInputFocus();
+installWebScrollbar();
 
 const Splash: React.FC = () => (
     <View style={styles.loadingScreen}>
