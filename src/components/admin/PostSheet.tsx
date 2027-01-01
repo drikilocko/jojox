@@ -31,6 +31,7 @@ import {
     styles as ui,
     timeAgo,
 } from './ui';
+import { alpha } from './theme';
 
 interface Props {
     post: AdminPost | null;
@@ -205,7 +206,7 @@ export const PostSheet: React.FC<Props> = ({ post, api, account, language, t, on
             }) : post.coverUrl ? (
                 <Image source={{ uri: post.coverUrl }} style={StyleSheet.absoluteFill} resizeMode={post.mediaType === 'photo' ? 'contain' : 'cover'} />
             ) : (
-                <Feather name={post.mediaType === 'photo' ? 'image' : 'film'} size={34} color={colors.violetSoft} />
+                <Feather name={post.mediaType === 'photo' ? 'image' : 'film'} size={34} color="#c4b5fd" />
             )}
             {post.mediaType === 'video' && !post.videoUrl && (
                 <View style={styles.noVideo}>
@@ -232,8 +233,8 @@ export const PostSheet: React.FC<Props> = ({ post, api, account, language, t, on
                 value={value}
                 onValueChange={onValue}
                 disabled={busy}
-                trackColor={{ false: '#334155', true: '#b45309' }}
-                thumbColor={value ? colors.gold : '#e2e8f0'}
+                trackColor={{ false: colors.switchOff, true: colors.switchOn }}
+                thumbColor={value ? colors.gold : colors.switchThumb}
                 {...(Platform.OS === 'web' ? { activeThumbColor: colors.gold } as object : {})}
             />
         </View>
@@ -317,7 +318,7 @@ export const PostSheet: React.FC<Props> = ({ post, api, account, language, t, on
 
             <View style={styles.card}>
                 <Text style={ui.label}>{t('Titre', 'Title')}</Text>
-                <TextInput style={ui.input} value={title} onChangeText={setTitle} maxLength={120} placeholderTextColor="#64748b" />
+                <TextInput style={ui.input} value={title} onChangeText={setTitle} maxLength={120} placeholderTextColor={colors.faint} />
                 <Text style={ui.label}>{t('Légende', 'Caption')}</Text>
                 <TextInput
                     style={[ui.input, styles.captionInput]}
@@ -327,14 +328,14 @@ export const PostSheet: React.FC<Props> = ({ post, api, account, language, t, on
                     multiline
                     textAlignVertical="top"
                     placeholder={t('Écris une légende…', 'Write a caption…')}
-                    placeholderTextColor="#64748b"
+                    placeholderTextColor={colors.faint}
                 />
                 <Text style={ui.label}>{t('Audience', 'Audience')}</Text>
                 <View style={styles.segment}>
                     {AUDIENCES.map((value) => (
                         <TouchableOpacity
                             key={value}
-                            style={[styles.segmentItem, visibility === value && { backgroundColor: `${audienceColor(value)}33`, borderColor: audienceColor(value) }]}
+                            style={[styles.segmentItem, visibility === value && { backgroundColor: alpha(audienceColor(value), '33'), borderColor: audienceColor(value) }]}
                             onPress={() => setVisibility(value)}
                             accessibilityState={{ selected: visibility === value }}
                         >
@@ -386,7 +387,7 @@ export const PostSheet: React.FC<Props> = ({ post, api, account, language, t, on
                     onChangeText={setReplyText}
                     maxLength={500}
                     placeholder={t('Commenter en tant que Jojo…', 'Comment as Jojo…')}
-                    placeholderTextColor="#64748b"
+                    placeholderTextColor={colors.faint}
                     onSubmitEditing={() => { void sendReply(); }}
                 />
                 <TouchableOpacity onPress={() => { void sendReply(); }} disabled={sending || !replyText.trim()} accessibilityLabel={t('Publier', 'Post')}>
@@ -469,7 +470,7 @@ const styles = StyleSheet.create({
         padding: 14,
         gap: 10,
         borderRadius: 18,
-        backgroundColor: '#111827',
+        backgroundColor: colors.sheet,
         borderWidth: 1,
         borderColor: colors.border,
     },
@@ -555,7 +556,7 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
     notice: {
-        color: '#a7f3d0',
+        color: colors.noticeText,
         backgroundColor: 'rgba(52, 211, 153, 0.12)',
         borderRadius: 9,
         padding: 10,
@@ -597,7 +598,7 @@ const styles = StyleSheet.create({
         paddingVertical: 9,
         borderRadius: 10,
         borderWidth: 1,
-        borderColor: '#334155',
+        borderColor: colors.inputBorder,
     },
     segmentText: {
         color: colors.muted,
@@ -677,7 +678,7 @@ const styles = StyleSheet.create({
         gap: 12,
         padding: 18,
         borderRadius: 16,
-        backgroundColor: '#111827',
+        backgroundColor: colors.sheet,
         borderWidth: 1,
         borderColor: colors.border,
     },

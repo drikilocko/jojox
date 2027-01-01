@@ -172,7 +172,7 @@ export const SettingsScreen: React.FC<{ page: SettingsPage; onNavigate: (page: S
                         </Section>
 
                         <Section title={en ? 'PRIVACY' : 'CONFIDENTIALITÉ'}>
-                            <Row icon="clock" label={en ? 'Messages disappear after 24 h' : 'Les messages disparaissent après 24 h'} />
+                            <Row icon="clock" label={en ? 'Messages disappear after 24 h' : 'Les messages disparaissent après 24 h'} />
                         </Section>
 
                         {!account.isAdmin && (

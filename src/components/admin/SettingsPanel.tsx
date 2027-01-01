@@ -1,8 +1,9 @@
-// "Paramètres" of the admin space: password, page profile, language, sign out.
+// "Paramètres" of the admin space: password, page profile, theme, language, sign out.
 import React, { useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { authErrorText, MIN_PASSWORD_LENGTH, updatePassword } from '../../lib/auth';
+import { CustomTheme, ThemeGrid } from '../social/ThemePicker';
 import { Button, Lang, Translate, colors, styles as ui } from './ui';
 
 interface Props {
@@ -61,7 +62,7 @@ export const SettingsPanel: React.FC<Props> = ({
             autoCorrect={false}
             autoComplete="new-password"
             placeholder={placeholder}
-            placeholderTextColor="#64748b"
+            placeholderTextColor={colors.faint}
             onSubmitEditing={() => { void changePassword(); }}
         />
     );
@@ -86,6 +87,14 @@ export const SettingsPanel: React.FC<Props> = ({
             <View style={styles.card}>
                 <Text style={styles.cardTitle}>{t('Ma page', 'My page')}</Text>
                 <Button label={t('Modifier le profil', 'Edit profile')} icon="user" onPress={onEditProfile} />
+            </View>
+
+            <View style={styles.card}>
+                <Text style={styles.cardTitle}>{t('Thème', 'Theme')}</Text>
+                <Text style={ui.muted}>{t('Pour ton espace admin uniquement.', 'For your admin space only.')}</Text>
+                <ThemeGrid groups={['classic', 'her', 'him']} />
+                <Text style={ui.label}>{t('Personnalisé', 'Custom')}</Text>
+                <CustomTheme />
             </View>
 
             <View style={styles.card}>

@@ -3,6 +3,7 @@ import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, 
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
+import { colors } from './admin/theme';
 
 interface RecentPayment {
     orderId: string;
@@ -207,7 +208,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
         void load();
     }, [load]);
 
-    const tiles: Array<{ icon: IconName; label: string; value: string; detail: string; accent: string }> = stats ? [
+    const tiles: Array<{ icon: IconName; label: string; short?: string; value: string; detail: string; accent: string }> = stats ? [
         {
             icon: 'users',
             label: t('Abonnés', 'Active'),
@@ -215,24 +216,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
             detail: stats.members !== undefined
                 ? t(`${stats.activePremium ?? 0} premium · ${stats.members} inscrits`, `${stats.activePremium ?? 0} premium · ${stats.members} members`)
                 : t(`${stats.activePremium ?? 0} premium · ${stats.activeCodes} code`, `${stats.activePremium ?? 0} premium · ${stats.activeCodes} code`),
-            accent: '#a78bfa',
+            accent: colors.link,
         },
         {
             icon: 'trending-up',
             label: t('Ce mois', 'This month'),
+            short: t('Mois', 'Month'),
             // In French the FCFA unit moves to the detail line so the compact amount fits.
             value: language === 'en'
                 ? formatMoney(stats.revenueThisMonthXof, language, true)
                 : new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(stats.revenueThisMonthXof),
             detail: t(`FCFA · ${stats.paidThisMonth} paiement(s)`, `${stats.paidThisMonth} payment(s)`),
-            accent: '#34d399',
+            accent: colors.success,
         },
         {
             icon: 'zap',
             label: t('7 jours', '7 days'),
             value: `+${stats.paidLast7Days}`,
             detail: t('nouveaux', 'new'),
-            accent: '#60a5fa',
+            accent: colors.statBlue,
         },
     ] : [];
 
@@ -255,8 +257,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                     accessibilityLabel={t('Actualiser', 'Refresh')}
                 >
                     {loading
-                        ? <ActivityIndicator size="small" color="#ffffff" />
-                        : <Feather name="refresh-cw" size={sz.icon} color="#ffffff" />}
+                        ? <ActivityIndicator size="small" color={colors.text} />
+                        : <Feather name="refresh-cw" size={sz.icon} color={colors.text} />}
                     {updatedAt && <Text style={[styles.refreshText, { fontSize: sz.label + 1 }]}>{formatTime(updatedAt.toISOString(), language)}</Text>}
                 </TouchableOpacity>
             </View>
@@ -268,7 +270,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                     {/* Section 1 : grande carte « total reçu » */}
                     <View style={[styles.hero, { padding: sz.pad * 1.6 }]}>
                         <LinearGradient
-                            colors={['#2a2140', '#161226', '#0b0a14']}
+                            colors={[colors.heroFrom, colors.heroMid, colors.heroTo]}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 1 }}
                             style={StyleSheet.absoluteFill}
@@ -293,7 +295,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                                 {tiles.map((tile, index) => (
                                     <View key={tile.label} style={[styles.statRow, { paddingVertical: sz.gap * 0.6 }, index > 0 && styles.payRowBorder]}>
                                         <Feather name={tile.icon} size={sz.icon} color={tile.accent} />
-                                        <Text style={[styles.statLabel, { fontSize: sz.text }]} numberOfLines={1}>{tile.label}</Text>
+                                        <Text style={[styles.statLabel, { fontSize: sz.text }]} numberOfLines={2}>{tile.short ?? tile.label}</Text>
                                         <Text style={[styles.statValue, { fontSize: sz.text + 2, color: tile.accent }]} numberOfLines={1}>
                                             {tile.value}{language === 'fr' && tile.icon === 'trending-up' ? ' FCFA' : ''}
                                         </Text>
@@ -341,7 +343,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                                             (hovered || pressed) && styles.payRowHover,
                                         ]}
                                     >
-                                        <View style={[styles.dot, { backgroundColor: payment.active ? '#34d399' : '#64748b' }]} />
+                                        <View style={[styles.dot, { backgroundColor: payment.active ? colors.success : colors.faint }]} />
                                         <View style={styles.payMain}>
                                             <Text style={[styles.payDate, { fontSize: sz.text }]} numberOfLines={1}>
                                                 {formatDay(payment.paidAt, language)}
@@ -361,7 +363,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                                                 <Text style={[styles.premiumTag, { fontSize: sz.label - 1 }]}>PREMIUM</Text>
                                             )}
                                         </View>
-                                        <Feather name="chevron-right" size={sz.icon} color="#64748b" />
+                                        <Feather name="chevron-right" size={sz.icon} color={colors.faint} />
                                     </Pressable>
                                 ))}
                                 {stats.recentPayments.length > RECENT_ROWS && (
@@ -369,7 +371,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                                         <Text style={[styles.moreText, { fontSize: sz.text }]}>
                                             {t(`Voir tout (${stats.recentPayments.length})`, `View all (${stats.recentPayments.length})`)}
                                         </Text>
-                                        <Feather name="arrow-right" size={sz.icon} color="#a78bfa" />
+                                        <Feather name="arrow-right" size={sz.icon} color={colors.link} />
                                     </TouchableOpacity>
                                 )}
                             </View>
@@ -384,7 +386,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                     onPress={() => { void openRequests(); }}
                     activeOpacity={0.85}
                 >
-                    <Feather name="message-circle" size={sz.icon + 2} color="#fde68a" />
+                    <Feather name="message-circle" size={sz.icon + 2} color={colors.goldSoft} />
                     <Text style={[styles.requestsText, { fontSize: sz.text + 1 }]} numberOfLines={1}>
                         {t('Demandes sur mesure', 'Custom requests')}
                     </Text>
@@ -395,7 +397,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                             </Text>
                         </View>
                     )}
-                    <Feather name="chevron-right" size={sz.icon + 2} color="#94a3b8" />
+                    <Feather name="chevron-right" size={sz.icon + 2} color={colors.muted} />
                 </TouchableOpacity>
             )}
 
@@ -406,12 +408,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                         <View style={styles.sheetHead}>
                             <Text style={styles.sheetTitle}>{t('Demandes sur mesure', 'Custom requests')}</Text>
                             <TouchableOpacity onPress={() => setRequestsOpen(false)} accessibilityLabel={t('Fermer', 'Close')} style={styles.close}>
-                                <Feather name="x" size={18} color="#ffffff" />
+                                <Feather name="x" size={18} color={colors.text} />
                             </TouchableOpacity>
                         </View>
                         {requestsError && <Text style={[styles.error, { fontSize: 13 }]}>{requestsError}</Text>}
                         {requests === null ? (
-                            <ActivityIndicator color="#a78bfa" />
+                            <ActivityIndicator color={colors.link} />
                         ) : requests.length === 0 ? (
                             <Text style={[styles.empty, { fontSize: 13 }]}>{t('Aucune demande pour l’instant.', 'No requests yet.')}</Text>
                         ) : (
@@ -445,7 +447,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                         <View style={styles.sheetHead}>
                             <Text style={styles.sheetTitle}>{t('Derniers paiements', 'Latest payments')}</Text>
                             <TouchableOpacity onPress={() => setShowAll(false)} accessibilityLabel={t('Fermer', 'Close')} style={styles.close}>
-                                <Feather name="x" size={18} color="#ffffff" />
+                                <Feather name="x" size={18} color={colors.text} />
                             </TouchableOpacity>
                         </View>
                         <ScrollView style={styles.sheetList}>
@@ -460,7 +462,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                                         (hovered || pressed) && styles.payRowHover,
                                     ]}
                                 >
-                                    <View style={[styles.dot, { backgroundColor: payment.active ? '#34d399' : '#64748b' }]} />
+                                    <View style={[styles.dot, { backgroundColor: payment.active ? colors.success : colors.faint }]} />
                                     <View style={styles.payMain}>
                                         <Text style={[styles.payDate, { fontSize: 14 }]}>
                                             {formatDay(payment.paidAt, language)}
@@ -476,7 +478,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                                         <Text style={[styles.payAmount, { fontSize: 14 }]}>{formatMoney(amountOf(payment), language)}</Text>
                                         {payment.plan === 'premium' && <Text style={[styles.premiumTag, { fontSize: 9 }]}>PREMIUM</Text>}
                                     </View>
-                                    <Feather name="chevron-right" size={14} color="#64748b" />
+                                    <Feather name="chevron-right" size={14} color={colors.faint} />
                                 </Pressable>
                             ))}
                         </ScrollView>
@@ -516,12 +518,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                                     <View style={styles.sheetHead}>
                                         <Text style={styles.sheetTitle}>{t('Détail du paiement', 'Payment details')}</Text>
                                         <TouchableOpacity onPress={() => setSelected(null)} accessibilityLabel={t('Fermer', 'Close')} style={styles.close}>
-                                            <Feather name="x" size={18} color="#ffffff" />
+                                            <Feather name="x" size={18} color={colors.text} />
                                         </TouchableOpacity>
                                     </View>
                                     <View style={[styles.statusPill, selected.active ? styles.statusActive : styles.statusExpired]}>
-                                        <View style={[styles.dot, { backgroundColor: selected.active ? '#34d399' : '#94a3b8' }]} />
-                                        <Text style={[styles.statusText, { color: selected.active ? '#34d399' : '#cbd5e1' }]}>
+                                        <View style={[styles.dot, { backgroundColor: selected.active ? colors.success : colors.muted }]} />
+                                        <Text style={[styles.statusText, { color: selected.active ? colors.success : colors.slate }]}>
                                             {selected.active
                                                 ? t(`Actif · ${daysLeft} jour(s) restant(s)`, `Active · ${daysLeft} day(s) left`)
                                                 : t('Expiré', 'Expired')}
@@ -547,8 +549,8 @@ const styles = StyleSheet.create({
     section: {
         borderRadius: 16,
         borderWidth: 1,
-        borderColor: 'rgba(148, 163, 184, 0.22)',
-        backgroundColor: '#0f1422',
+        borderColor: colors.dashBorder,
+        backgroundColor: colors.surface,
     },
     titleRow: {
         flexDirection: 'row',
@@ -563,7 +565,7 @@ const styles = StyleSheet.create({
         flexShrink: 1,
     },
     title: {
-        color: '#ffffff',
+        color: colors.text,
         fontWeight: '800',
     },
     demoBadge: {
@@ -580,18 +582,18 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 6,
         borderRadius: 9,
-        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+        backgroundColor: colors.close,
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.14)',
+        borderColor: colors.refreshBorder,
     },
     refreshText: {
-        color: '#ffffff',
+        color: colors.text,
         fontWeight: '600',
         fontVariant: ['tabular-nums'],
     },
     error: {
-        color: '#fecaca',
-        backgroundColor: 'rgba(239, 68, 68, 0.12)',
+        color: colors.errorText,
+        backgroundColor: colors.dashErrorBg,
         padding: 10,
         borderRadius: 8,
     },
@@ -603,9 +605,9 @@ const styles = StyleSheet.create({
     panel: {
         minWidth: 0,
         borderRadius: 12,
-        backgroundColor: '#161d2f',
+        backgroundColor: colors.surface2,
         borderWidth: 1,
-        borderColor: 'rgba(148, 163, 184, 0.18)',
+        borderColor: colors.panelBorder,
     },
     hero: {
         flex: 1.15,
@@ -615,11 +617,11 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
         justifyContent: 'space-between',
         borderWidth: 1,
-        borderColor: 'rgba(251, 191, 36, 0.22)',
-        backgroundColor: '#07090f',
+        borderColor: colors.heroBorder,
+        backgroundColor: colors.bg,
     },
     heroLabel: {
-        color: '#e7d7b0',
+        color: colors.heroLabel,
         fontWeight: '700',
         letterSpacing: 2.5,
         fontFamily: Platform.select({ web: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', default: undefined }),
@@ -628,13 +630,13 @@ const styles = StyleSheet.create({
         gap: 4,
     },
     heroValue: {
-        color: '#fff8ec',
+        color: colors.heroValue,
         fontWeight: '900',
         letterSpacing: -1,
         fontVariant: ['tabular-nums'],
     },
     heroSub: {
-        color: '#d6c7a3',
+        color: colors.heroSub,
         fontWeight: '600',
         fontFamily: Platform.select({ web: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', default: undefined }),
     },
@@ -643,7 +645,7 @@ const styles = StyleSheet.create({
     },
     statList: {
         borderRadius: 9,
-        backgroundColor: '#0f1422',
+        backgroundColor: colors.surface,
         paddingHorizontal: 10,
     },
     statRow: {
@@ -653,12 +655,12 @@ const styles = StyleSheet.create({
     },
     statLabel: {
         flex: 1,
-        minWidth: 68,
-        color: '#e2e8f0',
+        minWidth: 0,
+        color: colors.soft,
         fontWeight: '600',
     },
     statValue: {
-        flexShrink: 1,
+        flexShrink: 0,
         fontWeight: '800',
         fontVariant: ['tabular-nums'],
     },
@@ -666,7 +668,7 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     panelTitle: {
-        color: '#ffffff',
+        color: colors.text,
         fontWeight: '800',
     },
     grid: {
@@ -678,7 +680,7 @@ const styles = StyleSheet.create({
         minWidth: 0,
         gap: 3,
         borderRadius: 9,
-        backgroundColor: '#0f1422',
+        backgroundColor: colors.surface,
         borderLeftWidth: 3,
     },
     tileHead: {
@@ -688,18 +690,18 @@ const styles = StyleSheet.create({
     },
     tileLabel: {
         flexShrink: 1,
-        color: '#e2e8f0',
+        color: colors.soft,
         fontWeight: '700',
         textTransform: 'uppercase',
         letterSpacing: 0.3,
     },
     tileValue: {
-        color: '#ffffff',
+        color: colors.text,
         fontWeight: '800',
         fontVariant: ['tabular-nums'],
     },
     tileDetail: {
-        color: '#cbd5e1',
+        color: colors.slate,
     },
     codesHead: {
         flexDirection: 'row',
@@ -709,18 +711,18 @@ const styles = StyleSheet.create({
     },
     unitPrice: {
         flexShrink: 1,
-        color: '#cbd5e1',
+        color: colors.slate,
         fontWeight: '600',
     },
     empty: {
-        color: '#cbd5e1',
+        color: colors.slate,
     },
     payRow: {
         flexDirection: 'row',
         alignItems: 'center',
     },
     payRowHover: {
-        backgroundColor: 'rgba(167, 139, 250, 0.08)',
+        backgroundColor: colors.rowHover,
     },
     moreButton: {
         flexDirection: 'row',
@@ -728,10 +730,10 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         gap: 6,
         borderTopWidth: 1,
-        borderTopColor: 'rgba(148, 163, 184, 0.14)',
+        borderTopColor: colors.separator,
     },
     moreText: {
-        color: '#a78bfa',
+        color: colors.link,
         fontWeight: '700',
     },
     backdrop: {
@@ -748,9 +750,9 @@ const styles = StyleSheet.create({
         gap: 12,
         padding: 20,
         borderRadius: 16,
-        backgroundColor: '#121829',
+        backgroundColor: colors.modal,
         borderWidth: 1,
-        borderColor: 'rgba(148, 163, 184, 0.22)',
+        borderColor: colors.dashBorder,
     },
     sheetWide: {
         maxWidth: 560,
@@ -762,7 +764,7 @@ const styles = StyleSheet.create({
         gap: 12,
     },
     sheetTitle: {
-        color: '#ffffff',
+        color: colors.text,
         fontSize: 18,
         fontWeight: '800',
     },
@@ -772,7 +774,7 @@ const styles = StyleSheet.create({
         borderRadius: 16,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+        backgroundColor: colors.close,
     },
     sheetList: {
         flexGrow: 0,
@@ -784,7 +786,7 @@ const styles = StyleSheet.create({
         borderRadius: 8,
     },
     sheetNote: {
-        color: '#94a3b8',
+        color: colors.muted,
         fontSize: 12,
     },
     statusPill: {
@@ -797,10 +799,10 @@ const styles = StyleSheet.create({
         borderRadius: 999,
     },
     statusActive: {
-        backgroundColor: 'rgba(52, 211, 153, 0.14)',
+        backgroundColor: colors.activeBg,
     },
     statusExpired: {
-        backgroundColor: 'rgba(148, 163, 184, 0.16)',
+        backgroundColor: colors.idleBg,
     },
     statusText: {
         fontSize: 13,
@@ -812,23 +814,23 @@ const styles = StyleSheet.create({
         gap: 16,
         paddingVertical: 10,
         borderTopWidth: 1,
-        borderTopColor: 'rgba(148, 163, 184, 0.14)',
+        borderTopColor: colors.separator,
     },
     detailLabel: {
-        color: '#94a3b8',
+        color: colors.muted,
         fontSize: 13,
     },
     detailValue: {
         flexShrink: 1,
         textAlign: 'right',
-        color: '#ffffff',
+        color: colors.text,
         fontSize: 14,
         fontWeight: '700',
         fontVariant: ['tabular-nums'],
     },
     payRowBorder: {
         borderTopWidth: 1,
-        borderTopColor: 'rgba(148, 163, 184, 0.14)',
+        borderTopColor: colors.separator,
     },
     dot: {
         width: 7,
@@ -840,19 +842,19 @@ const styles = StyleSheet.create({
         minWidth: 0,
     },
     payDate: {
-        color: '#ffffff',
+        color: colors.text,
         fontWeight: '700',
         fontVariant: ['tabular-nums'],
     },
     payTime: {
-        color: '#94a3b8',
+        color: colors.muted,
         fontWeight: '500',
     },
     payExpiry: {
-        color: '#cbd5e1',
+        color: colors.slate,
     },
     payAmount: {
-        color: '#ffffff',
+        color: colors.text,
         fontWeight: '700',
         fontVariant: ['tabular-nums'],
     },
@@ -861,7 +863,7 @@ const styles = StyleSheet.create({
         gap: 2,
     },
     premiumTag: {
-        color: '#fbbf24',
+        color: colors.amber,
         fontWeight: '800',
         letterSpacing: 0.5,
     },
@@ -870,12 +872,12 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: 'rgba(253, 230, 138, 0.25)',
-        backgroundColor: 'rgba(76, 29, 149, 0.25)',
+        borderColor: colors.requestsBorder,
+        backgroundColor: colors.requestsBg,
     },
     requestsText: {
         flex: 1,
-        color: '#ffffff',
+        color: colors.text,
         fontWeight: '700',
     },
     requestsBadge: {
@@ -899,17 +901,17 @@ const styles = StyleSheet.create({
         gap: 8,
     },
     requestName: {
-        color: '#ffffff',
+        color: colors.text,
         fontSize: 14,
         fontWeight: '800',
     },
     requestContact: {
-        color: '#c4b5fd',
+        color: colors.violetSoft,
         fontSize: 13,
         fontWeight: '600',
     },
     requestMessage: {
-        color: '#e2e8f0',
+        color: colors.soft,
         fontSize: 13,
         lineHeight: 19,
     },
@@ -922,7 +924,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 10,
         paddingVertical: 6,
         borderRadius: 8,
-        backgroundColor: 'rgba(109, 92, 232, 0.6)',
+        backgroundColor: colors.action,
     },
     handledText: {
         color: '#ffffff',

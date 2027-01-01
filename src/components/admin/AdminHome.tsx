@@ -195,7 +195,7 @@ export const AdminHome: React.FC<Props> = ({ api, language, setLanguage, onSignO
         <View style={styles.brand}>
             <Text style={styles.brandText}>{labels ? 'Jojo' : 'J'}</Text>
             {labels && <View style={styles.adminTag}><Text style={styles.adminTagText}>ADMIN</Text></View>}
-            {labels && api.demo && <View style={styles.demoTag}><Text style={styles.adminTagText}>{t('DÉMO', 'DEMO')}</Text></View>}
+            {labels && api.demo && <View style={styles.demoTag}><Text style={[styles.adminTagText, { color: colors.onViolet }]}>{t('DÉMO', 'DEMO')}</Text></View>}
         </View>
     );
 
@@ -299,7 +299,7 @@ export const AdminHome: React.FC<Props> = ({ api, language, setLanguage, onSignO
             <NavShell
                 look={{
                     bg: colors.bg,
-                    barBg: tab === 'reels' ? '#000000' : colors.bg,
+                    barBg: tab === 'reels' ? colors.reelBar : colors.bg,
                     border: colors.border,
                     activeBg: colors.surface2,
                     text: colors.text,
@@ -425,7 +425,7 @@ const styles = StyleSheet.create({
         paddingVertical: 8,
         borderBottomWidth: 1,
         borderBottomColor: colors.border,
-        backgroundColor: 'rgba(7, 9, 15, 0.96)',
+        backgroundColor: colors.topBar,
     },
     brand: {
         flexDirection: 'row',
@@ -452,7 +452,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.violetSoft,
     },
     adminTagText: {
-        color: '#1c1306',
+        color: colors.onGold,
         fontSize: 10,
         fontWeight: '900',
         letterSpacing: 0.6,

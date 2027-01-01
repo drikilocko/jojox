@@ -298,7 +298,7 @@ export const NewPostSheet: React.FC<Props> = ({ visible, api, t, onClose, onPubl
                                         onPress={() => chooseFrame(ratio)}
                                         disabled={makingCover}
                                     >
-                                        <Text style={[styles.frameText, frame === ratio && { color: '#1c1306' }]}>{Math.round(ratio * 100)} %</Text>
+                                        <Text style={[styles.frameText, frame === ratio && { color: colors.onGold }]}>{Math.round(ratio * 100)} %</Text>
                                     </TouchableOpacity>
                                 ))}
                             </View>
@@ -322,7 +322,7 @@ export const NewPostSheet: React.FC<Props> = ({ visible, api, t, onClose, onPubl
                             multiline
                             textAlignVertical="top"
                             placeholder={t('Écris une légende…', 'Write a caption…')}
-                            placeholderTextColor="#64748b"
+                            placeholderTextColor={colors.faint}
                         />
                     </View>
                     <Text style={ui.label}>{t('Titre (facultatif)', 'Title (optional)')}</Text>
@@ -332,7 +332,7 @@ export const NewPostSheet: React.FC<Props> = ({ visible, api, t, onClose, onPubl
                         onChangeText={setTitle}
                         maxLength={120}
                         placeholder={t('Par défaut : la première ligne de la légende', 'Default: first line of the caption')}
-                        placeholderTextColor="#64748b"
+                        placeholderTextColor={colors.faint}
                     />
                     <AudiencePicker value={visibility} onChange={setVisibility} t={t} />
                 </View>
@@ -386,7 +386,7 @@ const styles = StyleSheet.create({
     stepBar: {
         height: 3,
         borderRadius: 2,
-        backgroundColor: '#263244',
+        backgroundColor: colors.track,
     },
     stepBarActive: {
         backgroundColor: colors.gold,
@@ -412,9 +412,9 @@ const styles = StyleSheet.create({
         padding: 20,
         borderWidth: 1,
         borderStyle: 'dashed',
-        borderColor: 'rgba(251, 191, 36, 0.5)',
+        borderColor: colors.goldLine,
         borderRadius: 16,
-        backgroundColor: 'rgba(251, 191, 36, 0.05)',
+        backgroundColor: colors.goldFaint,
     },
     pickerTitle: {
         color: colors.text,
@@ -452,7 +452,7 @@ const styles = StyleSheet.create({
         paddingVertical: 7,
         borderRadius: 8,
         borderWidth: 1,
-        borderColor: '#334155',
+        borderColor: colors.inputBorder,
     },
     frameActive: {
         backgroundColor: colors.gold,
@@ -479,7 +479,7 @@ const styles = StyleSheet.create({
         height: 8,
         overflow: 'hidden',
         borderRadius: 999,
-        backgroundColor: '#263244',
+        backgroundColor: colors.track,
     },
     fill: {
         height: '100%',

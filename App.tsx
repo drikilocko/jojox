@@ -87,12 +87,12 @@ const MainNavigator: React.FC = () => {
     return <View style={styles.appWrapper}>{renderScreen()}</View>;
 };
 
-/** Theme, data and screens. The admin space keeps its own look and is not age-gated. */
+/** Theme, data and screens. The admin space has its own theme choice and is not age-gated. */
 const ThemedApp: React.FC = () => {
     const { activeScreen } = useVip();
     const admin = activeScreen === 'admin';
     return (
-        <ThemeProvider forceDefault={admin}>
+        <ThemeProvider admin={admin}>
             <SocialProvider>
                 <AppFrame admin={admin} />
             </SocialProvider>

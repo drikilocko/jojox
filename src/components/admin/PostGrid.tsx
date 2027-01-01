@@ -124,7 +124,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 7,
         paddingVertical: 3,
         borderRadius: 999,
-        backgroundColor: colors.goldSoft,
+        backgroundColor: '#fde68a',
     },
     archivedText: {
         color: '#1c1306',

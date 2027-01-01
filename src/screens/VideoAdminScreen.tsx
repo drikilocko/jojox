@@ -12,6 +12,7 @@ import { Feather } from '@expo/vector-icons';
 import { useVip } from '../context/VipContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AdminHome } from '../components/admin/AdminHome';
+import { colors } from '../components/admin/theme';
 import { createDemoAdminApi } from '../components/admin/demoApi';
 import { connectDemoFeed } from '../components/admin/demoFeed';
 import { errorText, liveAdminApi } from '../lib/adminSocial';
@@ -128,7 +129,7 @@ export const VideoAdminScreen: React.FC = () => {
     if (checkingSession) {
         return (
             <View style={styles.centered}>
-                <ActivityIndicator size="large" color="#fbbf24" />
+                <ActivityIndicator size="large" color={colors.gold} />
                 <Text style={styles.muted}>{t('Vérification de la session admin…', 'Checking admin session…')}</Text>
             </View>
         );
@@ -153,7 +154,7 @@ export const VideoAdminScreen: React.FC = () => {
             contentContainerStyle={styles.loginPage}
         >
             <View style={styles.loginCard}>
-                <Feather name="shield" size={30} color="#fbbf24" />
+                <Feather name="shield" size={30} color={colors.gold} />
                 <Text style={styles.heading}>{t('Espace Jojo', 'Jojo’s space')}</Text>
                 <Text style={styles.muted}>{t('Connecte-toi avec le compte administrateur.', 'Sign in with the administrator account.')}</Text>
                 <Text style={styles.label}>{t('E-mail', 'Email')}</Text>
@@ -165,7 +166,7 @@ export const VideoAdminScreen: React.FC = () => {
                     autoCorrect={false}
                     keyboardType="email-address"
                     placeholder="jojo@gmail.com"
-                    placeholderTextColor="#64748b"
+                    placeholderTextColor={colors.faint}
                 />
                 <Text style={styles.label}>{t('Mot de passe', 'Password')}</Text>
                 <TextInput
@@ -174,13 +175,13 @@ export const VideoAdminScreen: React.FC = () => {
                     onChangeText={setPassword}
                     secureTextEntry
                     placeholder={t('Mot de passe administrateur', 'Administrator password')}
-                    placeholderTextColor="#64748b"
+                    placeholderTextColor={colors.faint}
                     onSubmitEditing={handleLogin}
                 />
                 {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
                 <TouchableOpacity style={styles.primaryButton} onPress={handleLogin} disabled={busy}>
                     {busy
-                        ? <ActivityIndicator color="#1c1306" />
+                        ? <ActivityIndicator color={colors.onGold} />
                         : <Text style={styles.primaryButtonText}>{t('Se connecter', 'Sign in')}</Text>}
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.linkButton} onPress={() => navigateTo('gate')}>
@@ -195,14 +196,14 @@ const styles = StyleSheet.create({
     loginPage: {
         flexGrow: 1,
         minHeight: '100%',
-        backgroundColor: '#07090f',
+        backgroundColor: colors.bg,
         alignItems: 'center',
         justifyContent: 'center',
         padding: 20,
     },
     centered: {
         flex: 1,
-        backgroundColor: '#07090f',
+        backgroundColor: colors.bg,
         alignItems: 'center',
         justifyContent: 'center',
         gap: 12,
@@ -212,32 +213,32 @@ const styles = StyleSheet.create({
         maxWidth: 440,
         padding: 24,
         borderRadius: 16,
-        backgroundColor: '#111827',
+        backgroundColor: colors.sheet,
         gap: 12,
     },
     heading: {
-        color: '#ffffff',
+        color: colors.text,
         fontSize: 24,
         fontWeight: '800',
         marginTop: 8,
     },
     muted: {
-        color: '#94a3b8',
+        color: colors.muted,
         fontSize: 13,
         lineHeight: 20,
     },
     label: {
-        color: '#cbd5e1',
+        color: colors.slate,
         fontSize: 13,
         fontWeight: '600',
         marginTop: 8,
     },
     input: {
-        color: '#ffffff',
-        borderColor: '#334155',
+        color: colors.text,
+        borderColor: colors.inputBorder,
         borderWidth: 1,
         borderRadius: 10,
-        backgroundColor: '#0b1220',
+        backgroundColor: colors.input,
         paddingHorizontal: 12,
         paddingVertical: 11,
         fontSize: 16,
@@ -245,7 +246,7 @@ const styles = StyleSheet.create({
     primaryButton: {
         minHeight: 44,
         borderRadius: 10,
-        backgroundColor: '#fbbf24',
+        backgroundColor: colors.gold,
         alignItems: 'center',
         justifyContent: 'center',
         paddingHorizontal: 14,
@@ -253,7 +254,7 @@ const styles = StyleSheet.create({
         marginTop: 8,
     },
     primaryButtonText: {
-        color: '#1c1306',
+        color: colors.onGold,
         fontSize: 14,
         fontWeight: '700',
     },
@@ -262,13 +263,13 @@ const styles = StyleSheet.create({
         padding: 8,
     },
     linkText: {
-        color: '#fde68a',
+        color: colors.goldSoft,
         fontSize: 13,
         fontWeight: '600',
     },
     error: {
-        color: '#fecaca',
-        backgroundColor: '#451a1a',
+        color: colors.errorText,
+        backgroundColor: colors.loginErrorBg,
         borderRadius: 8,
         padding: 12,
     },

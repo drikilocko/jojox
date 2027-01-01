@@ -148,9 +148,9 @@ const styles = StyleSheet.create({
         padding: 20,
         borderWidth: 1,
         borderStyle: 'dashed',
-        borderColor: 'rgba(251, 191, 36, 0.5)',
+        borderColor: colors.goldLine,
         borderRadius: 16,
-        backgroundColor: 'rgba(251, 191, 36, 0.05)',
+        backgroundColor: colors.goldFaint,
     },
     pickerTitle: {
         color: colors.text,

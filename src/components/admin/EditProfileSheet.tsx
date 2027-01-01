@@ -102,7 +102,7 @@ export const EditProfileSheet: React.FC<Props> = ({ visible, api, account, t, on
                 autoCapitalize="none"
                 autoCorrect={false}
                 maxLength={30}
-                placeholderTextColor="#64748b"
+                placeholderTextColor={colors.faint}
             />
             <Text style={ui.label}>{t('Bio', 'Bio')}</Text>
             <TextInput
@@ -113,7 +113,7 @@ export const EditProfileSheet: React.FC<Props> = ({ visible, api, account, t, on
                 maxLength={150}
                 textAlignVertical="top"
                 placeholder={t('Présente-toi en quelques mots', 'Introduce yourself in a few words')}
-                placeholderTextColor="#64748b"
+                placeholderTextColor={colors.faint}
             />
             <Text style={[ui.muted, { alignSelf: 'flex-end' }]}>{bio.length} / 150</Text>
 

@@ -44,7 +44,7 @@ export const ProfileHeader: React.FC<Props> = ({ account, posts, members, likes,
             <View style={styles.top}>
                 <TouchableOpacity onPress={onNewStory} accessibilityRole="button" accessibilityLabel={t('Nouvelle story', 'New story')}>
                     <Avatar uri={account?.avatarUrl ?? null} name={name} size={avatarSize} ring />
-                    <View style={styles.plus}><Feather name="plus" size={phone ? 15 : 20} color="#1c1306" /></View>
+                    <View style={styles.plus}><Feather name="plus" size={phone ? 15 : 20} color={colors.onGold} /></View>
                 </TouchableOpacity>
                 <View style={styles.side}>
                     <View style={styles.nameRow}>
@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.gold,
     },
     badgeText: {
-        color: '#1c1306',
+        color: colors.onGold,
         fontSize: 11,
         fontWeight: '900',
     },

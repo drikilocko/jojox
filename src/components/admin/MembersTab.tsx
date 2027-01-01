@@ -56,7 +56,7 @@ export const MembersTab: React.FC<Props> = ({ api, language, t }) => {
                     value={search}
                     onChangeText={setSearch}
                     placeholder={t('Rechercher un membre (nom, e-mail)', 'Search members (name, email)')}
-                    placeholderTextColor="#64748b"
+                    placeholderTextColor={colors.faint}
                     autoCapitalize="none"
                     autoCorrect={false}
                 />
@@ -83,7 +83,7 @@ export const MembersTab: React.FC<Props> = ({ api, language, t }) => {
                             <View style={styles.meta}>
                                 <Pill
                                     label={planLabel(member.plan, t)}
-                                    color={member.plan === 'premium' ? '#f59e0b' : member.plan === 'standard' ? '#8b5cf6' : '#64748b'}
+                                    color={member.plan === 'premium' ? colors.premium : member.plan === 'standard' ? colors.members : colors.faint}
                                     small
                                 />
                                 <Text style={styles.metaText}>

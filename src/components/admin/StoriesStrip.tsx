@@ -72,7 +72,7 @@ const styles = StyleSheet.create({
         gap: 6,
         borderWidth: 1,
         borderStyle: 'dashed',
-        borderColor: 'rgba(251, 191, 36, 0.5)',
+        borderColor: colors.goldLine,
     },
     addText: {
         color: colors.soft,

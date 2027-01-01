@@ -20,9 +20,12 @@ const wait = (ms = 250) => new Promise((resolve) => setTimeout(resolve, ms));
 let sequence = 1000;
 const nextId = (prefix: string) => `${prefix}-${++sequence}`;
 
+// Base64: react-native-web re-encodes utf8 data URIs, which leaves the images blank.
+const svgUri = (svg: string) => 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
+
 /** Soft gradient artwork so the grid looks real without any network access. */
 const cover = (from: string, to: string, label: string) =>
-    'data:image/svg+xml;utf8,' + encodeURIComponent(
+    svgUri(
         `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="480" viewBox="0 0 360 480">`
         + `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/>`
         + `<stop offset="1" stop-color="${to}"/></linearGradient></defs>`
@@ -34,7 +37,7 @@ const cover = (from: string, to: string, label: string) =>
     );
 
 const avatar = (letter: string, color: string) =>
-    'data:image/svg+xml;utf8,' + encodeURIComponent(
+    svgUri(
         `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="${color}"/>`
         + `<text x="48" y="62" text-anchor="middle" font-family="Arial" font-size="42" font-weight="700" fill="#ffffff">${letter}</text></svg>`,
     );

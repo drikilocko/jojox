@@ -1,26 +1,12 @@
-// Shared look for the admin (Jojo page owner) screens: dark surfaces, gold accent.
+// Shared look for the admin (Jojo page owner) screens. Colors follow the theme (see ./theme).
 import React from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { Audience, MemberPlan } from '../../lib/adminSocial';
+import { alpha, colors } from './theme';
 
-export const colors = {
-    bg: '#07090f',
-    surface: '#0f1422',
-    surface2: '#161d2f',
-    border: 'rgba(148, 163, 184, 0.2)',
-    text: '#ffffff',
-    soft: '#e2e8f0',
-    muted: '#94a3b8',
-    gold: '#fbbf24',
-    goldSoft: '#fde68a',
-    violet: '#8b5cf6',
-    violetSoft: '#c4b5fd',
-    danger: '#f87171',
-    dangerBg: 'rgba(239, 68, 68, 0.14)',
-    success: '#34d399',
-};
+export { colors };
 
 export type Lang = 'fr' | 'en';
 export type Translate = (fr: string, en: string) => string;
@@ -51,7 +37,7 @@ export const audienceLabel = (value: Audience, t: Translate) =>
     value === 'public' ? t('Public', 'Public') : value === 'premium' ? 'Premium' : t('Membres', 'Members');
 
 export const audienceColor = (value: Audience) =>
-    value === 'public' ? '#10b981' : value === 'premium' ? '#f59e0b' : '#8b5cf6';
+    value === 'public' ? colors.public : value === 'premium' ? colors.premium : colors.members;
 
 /** "Who can watch?" list, shared by new posts and new stories. */
 export const AudiencePicker: React.FC<{ value: Audience; onChange: (value: Audience) => void; t: Translate }> = ({ value: selected, onChange, t }) => (
@@ -60,7 +46,7 @@ export const AudiencePicker: React.FC<{ value: Audience; onChange: (value: Audie
         {(['public', 'members', 'premium'] as const).map((value) => (
             <TouchableOpacity
                 key={value}
-                style={[styles.audience, selected === value && { borderColor: audienceColor(value), backgroundColor: `${audienceColor(value)}1f` }]}
+                style={[styles.audience, selected === value && { borderColor: audienceColor(value), backgroundColor: alpha(audienceColor(value), '1f') }]}
                 onPress={() => onChange(value)}
                 accessibilityState={{ selected: selected === value }}
             >
@@ -97,7 +83,7 @@ export const Avatar: React.FC<{ uri: string | null; name: string | null; size: n
     if (!ring) return face;
     return (
         <LinearGradient
-            colors={['#fde68a', '#f59e0b', '#8b5cf6']}
+            colors={[colors.ring1, colors.ring2, colors.ring3]}
             start={{ x: 0, y: 1 }}
             end={{ x: 1, y: 0 }}
             style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}
@@ -108,7 +94,7 @@ export const Avatar: React.FC<{ uri: string | null; name: string | null; size: n
 };
 
 export const Pill: React.FC<{ label: string; color: string; small?: boolean }> = ({ label, color, small }) => (
-    <View style={[styles.pill, { backgroundColor: `${color}26`, borderColor: `${color}66` }, small && styles.pillSmall]}>
+    <View style={[styles.pill, { backgroundColor: alpha(color, '26'), borderColor: alpha(color, '66') }, small && styles.pillSmall]}>
         <Text style={[styles.pillText, { color }, small && { fontSize: 10 }]}>{label}</Text>
     </View>
 );
@@ -133,8 +119,8 @@ export const Button: React.FC<{
             disabled && { opacity: 0.5 },
         ]}
     >
-        {icon && <Feather name={icon} size={15} color={kind === 'primary' ? '#1c1306' : kind === 'danger' ? colors.danger : colors.text} />}
-        <Text style={[styles.buttonText, kind === 'primary' && { color: '#1c1306' }, kind === 'danger' && { color: colors.danger }]}>{label}</Text>
+        {icon && <Feather name={icon} size={15} color={kind === 'primary' ? colors.onGold : kind === 'danger' ? colors.danger : colors.text} />}
+        <Text style={[styles.buttonText, kind === 'primary' && { color: colors.onGold }, kind === 'danger' && { color: colors.danger }]}>{label}</Text>
     </TouchableOpacity>
 );
 
@@ -184,7 +170,7 @@ export const styles = StyleSheet.create({
     fallback: {
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: '#33265b',
+        backgroundColor: colors.avatarBg,
     },
     fallbackText: {
         color: colors.text,
@@ -215,9 +201,9 @@ export const styles = StyleSheet.create({
         paddingHorizontal: 14,
         paddingVertical: 8,
         borderRadius: 10,
-        backgroundColor: 'rgba(255, 255, 255, 0.09)',
+        backgroundColor: colors.overlay,
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.12)',
+        borderColor: colors.overlayBorder,
     },
     buttonPrimary: {
         backgroundColor: colors.gold,
@@ -225,7 +211,7 @@ export const styles = StyleSheet.create({
     },
     buttonDanger: {
         backgroundColor: colors.dangerBg,
-        borderColor: 'rgba(248, 113, 113, 0.35)',
+        borderColor: colors.dangerBorder,
     },
     buttonText: {
         color: colors.text,
@@ -250,7 +236,7 @@ export const styles = StyleSheet.create({
         gap: 12,
         padding: 18,
         borderRadius: 18,
-        backgroundColor: '#111827',
+        backgroundColor: colors.sheet,
         borderWidth: 1,
         borderColor: colors.border,
     },
@@ -269,7 +255,7 @@ export const styles = StyleSheet.create({
         width: 40,
         height: 4,
         borderRadius: 2,
-        backgroundColor: 'rgba(255, 255, 255, 0.25)',
+        backgroundColor: colors.grabber,
     },
     sheetHead: {
         flexDirection: 'row',
@@ -289,7 +275,7 @@ export const styles = StyleSheet.create({
         borderRadius: 17,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+        backgroundColor: colors.close,
     },
     sheetBody: {
         flexGrow: 0,
@@ -297,10 +283,10 @@ export const styles = StyleSheet.create({
     input: {
         color: colors.text,
         fontSize: 16,
-        borderColor: '#334155',
+        borderColor: colors.inputBorder,
         borderWidth: 1,
         borderRadius: 10,
-        backgroundColor: '#0b1220',
+        backgroundColor: colors.input,
         paddingHorizontal: 12,
         paddingVertical: 10,
     },
@@ -315,8 +301,8 @@ export const styles = StyleSheet.create({
         lineHeight: 19,
     },
     error: {
-        color: '#fecaca',
-        backgroundColor: 'rgba(239, 68, 68, 0.14)',
+        color: colors.errorText,
+        backgroundColor: colors.dangerBg,
         borderRadius: 9,
         padding: 10,
         fontSize: 13,
@@ -328,7 +314,7 @@ export const styles = StyleSheet.create({
         padding: 12,
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: '#334155',
+        borderColor: colors.inputBorder,
     },
     audienceTitle: {
         color: colors.text,

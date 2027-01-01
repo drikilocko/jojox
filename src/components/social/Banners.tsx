@@ -39,14 +39,14 @@ export const UpsellBanner: React.FC = () => {
                         {toPremium
                             ? lockedPremium > 0
                                 ? en
-                                    ? `${lockedPremium} Premium post${lockedPremium > 1 ? 's' : ''} waiting • ${price} / month`
-                                    : `${lockedPremium} publication${lockedPremium > 1 ? 's' : ''} Premium vous attend${lockedPremium > 1 ? 'ent' : ''} • ${price} / mois`
-                                : en ? `Exclusive Premium videos • ${price} / month` : `Vidéos Premium exclusives • ${price} / mois`
+                                    ? `${lockedPremium} Premium post${lockedPremium > 1 ? 's' : ''} waiting • ${price} / month`
+                                    : `${lockedPremium} publication${lockedPremium > 1 ? 's' : ''} Premium vous attend${lockedPremium > 1 ? 'ent' : ''} • ${price} / mois`
+                                : en ? `Exclusive Premium videos • ${price} / month` : `Vidéos Premium exclusives • ${price} / mois`
                             : lockedAll > 0
                                 ? en
-                                    ? `${lockedAll} private post${lockedAll > 1 ? 's' : ''} • from ${price} / month`
-                                    : `${lockedAll} publication${lockedAll > 1 ? 's' : ''} privée${lockedAll > 1 ? 's' : ''} • dès ${price} / mois`
-                                : en ? `From ${price} / month` : `Dès ${price} / mois`}
+                                    ? `${lockedAll} private post${lockedAll > 1 ? 's' : ''} • from ${price} / month`
+                                    : `${lockedAll} publication${lockedAll > 1 ? 's' : ''} privée${lockedAll > 1 ? 's' : ''} • dès ${price} / mois`
+                                : en ? `From ${price} / month` : `Dès ${price} / mois`}
                     </Text>
                 </View>
                 <Feather name="chevron-right" size={20} color={C.onAccent} />

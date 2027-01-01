@@ -86,7 +86,7 @@ export const SubscriptionCard: React.FC = () => {
                             <TouchableOpacity style={styles.flex} onPress={() => openPayment('premium')}>
                                 <LinearGradient colors={[C.goldDeep, C.goldEnd]} style={styles.subPrimary}>
                                     <Feather name="zap" size={14} color={C.onGold} />
-                                    <Text style={[styles.subPrimaryText, { color: C.onGold }]}>{en ? 'Go Premium' : 'Passer en Premium'}</Text>
+                                    <Text style={[styles.subPrimaryText, { color: C.onGold }]}>{en ? 'Go Premium' : 'Passer Premium'}</Text>
                                 </LinearGradient>
                             </TouchableOpacity>
                         )}

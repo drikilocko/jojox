@@ -95,7 +95,7 @@ export const MessagesTab: React.FC<Props> = ({ api, language, t, onUnread }) => 
                     onPress={() => open(item.userId)}
                     style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
                         styles.thread,
-                        (hovered || pressed) && { backgroundColor: 'rgba(255,255,255,0.04)' },
+                        (hovered || pressed) && { backgroundColor: colors.hover },
                         item.userId === openId && styles.threadActive,
                     ]}
                 >
@@ -105,11 +105,16 @@ export const MessagesTab: React.FC<Props> = ({ api, language, t, onUnread }) => 
                             <Text style={[styles.threadName, item.unread > 0 && { fontWeight: '900' }]} numberOfLines={1}>
                                 {item.username ?? t('membre', 'member')}
                             </Text>
-                            <Pill label={planLabel(item.plan, t)} color={item.plan === 'premium' ? '#f59e0b' : '#8b5cf6'} small />
+                            <Pill label={planLabel(item.plan, t)} color={item.plan === 'premium' ? colors.premium : colors.members} small />
                         </View>
-                        <Text style={[styles.threadLast, item.unread > 0 && { color: colors.text, fontWeight: '700' }]} numberOfLines={1}>
-                            {item.lastBody} · {timeAgo(item.lastAt, language)}
-                        </Text>
+                        <View style={styles.preview}>
+                            <Text style={[styles.threadLast, styles.previewText, item.unread > 0 && styles.previewUnread]} numberOfLines={1}>
+                                {item.lastBody}
+                            </Text>
+                            <Text style={[styles.threadLast, styles.previewTime, item.unread > 0 && styles.previewUnread]} numberOfLines={1}>
+                                {' · '}{timeAgo(item.lastAt, language)}
+                            </Text>
+                        </View>
                     </View>
                     {item.unread > 0 && (
                         <View style={styles.unread}><Text style={styles.unreadText}>{item.unread}</Text></View>
@@ -146,8 +151,8 @@ export const MessagesTab: React.FC<Props> = ({ api, language, t, onUnread }) => 
                 {messages === null ? <ActivityIndicator color={colors.gold} /> : messages.map((message) => (
                     <View key={message.id} style={[styles.bubbleRow, message.fromAdmin && { justifyContent: 'flex-end' }]}>
                         <View style={[styles.bubble, message.fromAdmin ? styles.bubbleMine : styles.bubbleTheirs]}>
-                            <Text style={[styles.bubbleText, message.fromAdmin && { color: '#1c1306' }]}>{message.body}</Text>
-                            <Text style={[styles.bubbleTime, message.fromAdmin && { color: 'rgba(28,19,6,0.65)' }]}>
+                            <Text style={[styles.bubbleText, message.fromAdmin && { color: colors.onGold }]}>{message.body}</Text>
+                            <Text style={[styles.bubbleTime, message.fromAdmin && { color: colors.onGoldDim }]}>
                                 {timeAgo(message.createdAt, language)}
                                 {message.fromAdmin && message.readAt ? ` · ${t('Vu', 'Seen')}` : ''}
                             </Text>
@@ -162,7 +167,7 @@ export const MessagesTab: React.FC<Props> = ({ api, language, t, onUnread }) => 
                     onChangeText={setText}
                     maxLength={1000}
                     placeholder={t('Écrire un message…', 'Write a message…')}
-                    placeholderTextColor="#64748b"
+                    placeholderTextColor={colors.faint}
                     onSubmitEditing={() => { void send(); }}
                 />
                 <TouchableOpacity
@@ -171,7 +176,7 @@ export const MessagesTab: React.FC<Props> = ({ api, language, t, onUnread }) => 
                     disabled={!text.trim() || sending}
                     accessibilityLabel={t('Envoyer', 'Send')}
                 >
-                    {sending ? <ActivityIndicator color="#1c1306" /> : <Feather name="send" size={17} color="#1c1306" />}
+                    {sending ? <ActivityIndicator color={colors.onGold} /> : <Feather name="send" size={17} color={colors.onGold} />}
                 </TouchableOpacity>
             </View>
         </View>
@@ -225,7 +230,7 @@ const styles = StyleSheet.create({
         borderRadius: 12,
     },
     threadActive: {
-        backgroundColor: 'rgba(251, 191, 36, 0.08)',
+        backgroundColor: colors.goldWash,
     },
     threadName: {
         flexShrink: 1,
@@ -237,6 +242,21 @@ const styles = StyleSheet.create({
         color: colors.muted,
         fontSize: 13,
     },
+    preview: {
+        flexDirection: 'row',
+        minWidth: 0,
+    },
+    previewText: {
+        flexShrink: 1,
+        minWidth: 0,
+    },
+    previewTime: {
+        flexShrink: 0,
+    },
+    previewUnread: {
+        color: colors.text,
+        fontWeight: '700',
+    },
     unread: {
         minWidth: 22,
         height: 22,
@@ -247,7 +267,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.gold,
     },
     unreadText: {
-        color: '#1c1306',
+        color: colors.onGold,
         fontSize: 12,
         fontWeight: '900',
     },
@@ -289,7 +309,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 10,
         paddingVertical: 4,
         borderRadius: 999,
-        backgroundColor: 'rgba(251, 191, 36, 0.1)',
+        backgroundColor: colors.goldTint,
     },
     noteText: {
         color: colors.goldSoft,
