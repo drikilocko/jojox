@@ -1,7 +1,10 @@
 // Paiement SasPay via la fonction Edge Supabase "saspay-checkout".
 // Appels en fetch() direct pour éviter FunctionsFetchError sur le web.
 // La clé secrète SasPay n'est jamais dans l'app : elle est dans les secrets Supabase.
+// Les commandes sont liées au compte connecté : le jeton de l'utilisateur est envoyé (Authorization: Bearer).
 import { supabasePublishableKey, supabaseUrl } from './supabase';
+import { getAccessToken } from './auth';
+import { demoApi, isDemoMode } from './demo';
 
 export interface SasPayInitiateResult {
     success: boolean;
@@ -29,7 +32,7 @@ export interface PaymentCountry {
 export interface SasPayStatusResult {
     success: boolean;
     status?: 'completed' | 'pending' | 'failed' | 'cancelled';
-    accessCode?: string;
+    /** New expiry of the account's subscription once the payment is completed. */
     expiresAt?: string;
     plan?: 'standard' | 'premium';
     error?: string;
@@ -38,14 +41,16 @@ export interface SasPayStatusResult {
 async function callEdgeFunction(
     body: Record<string, unknown>
 ): Promise<{ data: Record<string, unknown> | null; error: string | null }> {
+    if (isDemoMode()) return demoCheckout(body);
     const url = supabaseUrl + '/functions/v1/saspay-checkout';
     try {
+        const token = await getAccessToken();
         const res = await fetch(url, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 apikey: supabasePublishableKey,
-                Authorization: 'Bearer ' + supabasePublishableKey,
+                Authorization: 'Bearer ' + (token ?? supabasePublishableKey),
             },
             body: JSON.stringify(body),
         });
@@ -57,10 +62,15 @@ async function callEdgeFunction(
             return { data: null, error: 'Le serveur a renvoyé une réponse invalide (HTTP ' + res.status + ').' };
         }
 
+        if (res.status === 401) {
+            return { data: null, error: 'Votre session a expiré. Reconnectez-vous puis réessayez.' };
+        }
         if (!res.ok) {
             const errMsg = typeof json === 'object' && json !== null && typeof (json as Record<string, unknown>).error === 'string'
                 ? (json as Record<string, string>).error
-                : 'Le service de paiement a répondu avec une erreur (HTTP ' + res.status + ').';
+                : res.status === 403
+                    ? 'Cette commande appartient à un autre compte.'
+                    : 'Le service de paiement a répondu avec une erreur (HTTP ' + res.status + ').';
             return { data: null, error: errMsg };
         }
 
@@ -151,7 +161,7 @@ export async function getAvailablePaymentCountries(): Promise<{
     return { success: true, countries };
 }
 
-/** Vérifie le paiement auprès de SasPay ; renvoie le code d'accès VIP une fois payé. */
+/** Vérifie le paiement auprès de SasPay ; une fois payé, le compte est activé (formule + date d'expiration). */
 export async function checkSasPayPaymentStatus(
     paymentId: string,
     orderId: string,
@@ -167,15 +177,11 @@ export async function checkSasPayPaymentStatus(
     }
 
     if (status === 'completed') {
-        if (typeof data?.accessCode !== 'string' || typeof data?.expiresAt !== 'string') {
-            return { success: false, error: 'Le paiement est confirmé, mais le code d’accès n’a pas été retourné.' };
-        }
         return {
             success: true,
             status,
-            accessCode: data.accessCode,
-            expiresAt: data.expiresAt,
-            plan: data.plan === 'premium' ? 'premium' : 'standard',
+            expiresAt: typeof data?.expiresAt === 'string' ? data.expiresAt : undefined,
+            plan: data?.plan === 'premium' ? 'premium' : 'standard',
         };
     }
 
@@ -188,13 +194,15 @@ export async function submitCustomRequest(params: {
     contact: string;
     message: string;
 }): Promise<{ success: boolean; error?: string }> {
+    if (isDemoMode()) return { success: true };
     try {
+        const token = await getAccessToken();
         const res = await fetch(supabaseUrl + '/rest/v1/rpc/submit_vip_custom_request', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 apikey: supabasePublishableKey,
-                Authorization: 'Bearer ' + supabasePublishableKey,
+                Authorization: 'Bearer ' + (token ?? supabasePublishableKey),
             },
             body: JSON.stringify({ p_name: params.name, p_contact: params.contact, p_message: params.message }),
         });
@@ -228,4 +236,25 @@ export function isValidTogoMobileNumber(phone: string): boolean {
 /** Convertit un montant USD en XOF (FCFA) : 1 USD = 610 FCFA. */
 export function usdToXOF(amountUSD: number): number {
     return Math.round(amountUSD * 610);
+}
+
+// ?demo: answers locally; a payment is confirmed on the second status check.
+let demoChecks = 0;
+function demoCheckout(body: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: string | null }> {
+    const orderId = typeof body.orderId === 'string' ? body.orderId : '';
+    const plan = orderId.startsWith('PREM-') ? 'premium' : 'standard';
+    let data: Record<string, unknown>;
+    if (body.action === 'list-countries') {
+        data = { countries: ['TG', 'SN', 'CI', 'BF', 'ML', 'BJ'].map((isoCode) => ({ isoCode, name: isoCode, currency: 'XOF' })) };
+    } else if (body.action === 'create-hosted-vip-checkout') {
+        demoChecks = 0;
+        data = { sessionId: 'demo-session', checkoutUrl: null };
+    } else if (body.action === 'check-status' || body.action === 'check-checkout-session') {
+        demoChecks += 1;
+        data = demoChecks >= 2 ? { status: 'completed', ...demoApi.activate(plan) } : { status: 'pending' };
+    } else {
+        demoChecks = 0;
+        data = { paymentId: 'demo-payment', amountXOF: plan === 'premium' ? 50000 : 30500, message: 'demo', instructions: [] };
+    }
+    return new Promise((resolve) => setTimeout(() => resolve({ data, error: null }), 400));
 }

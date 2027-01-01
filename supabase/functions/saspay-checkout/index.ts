@@ -1,5 +1,8 @@
 // VIP payments use SasPay Softpay directly; the selected network is sent to
-// SasPay and the secret key remains in Supabase.
+// SasPay and the secret key remains in Supabase. Deployed with --no-verify-jwt:
+// the function verifies the caller's user token itself (GET /auth/v1/user).
+// Every order belongs to one account (public.vip_payments); a confirmed payment
+// activates that account's subscription (activate_vip_subscription).
 const DEFAULT_API_BASE_URL = 'https://api.saspay.me/api/v1';
 // Plans: the order id prefix decides the plan and its exact price.
 const PLANS = {
@@ -124,31 +127,100 @@ const handleListCountries = async (): Promise<Response> => {
     return jsonResp({ countries }, 200);
 };
 
-const issueVipAccessCode = async (orderId: string) => {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+// ---------------------------------------------------------------------------
+// Accounts: the caller is resolved from its own access token, and every order
+// belongs to one user (public.vip_payments).
+// ---------------------------------------------------------------------------
+interface CallerUser { id: string; email: string | null; username: string | null }
+
+const serviceConfig = () => {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')?.replace(/\/$/, '');
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     if (!supabaseUrl || !serviceRoleKey) throw new Error('Supabase service credentials are not configured.');
+    return { supabaseUrl, serviceRoleKey };
+};
 
-    const response = await fetch(`${supabaseUrl.replace(/\/$/, '')}/rest/v1/rpc/issue_vip_access_code`, {
+/** Returns the signed-in user, or null when the request carries no valid user token. */
+const resolveUser = async (req: Request): Promise<CallerUser | null> => {
+    const header = req.headers.get('authorization') ?? '';
+    const token = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
+    // No token, or the publishable key sent by signed-out clients.
+    if (!token || token.startsWith('sb_') || token.split('.').length !== 3) return null;
+    const { supabaseUrl, serviceRoleKey } = serviceConfig();
+    const apikey = req.headers.get('apikey') || Deno.env.get('SUPABASE_ANON_KEY') || serviceRoleKey;
+    let response: Response;
+    try {
+        response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+            headers: { apikey, Authorization: `Bearer ${token}` },
+        });
+    } catch (error) {
+        console.error('Unable to verify the user token.', error);
+        throw new Error('auth-unavailable');
+    }
+    if (!response.ok) {
+        if (response.status >= 500) throw new Error('auth-unavailable');
+        return null;
+    }
+    const user: unknown = await response.json().catch(() => null);
+    if (!isRec(user) || typeof user.id !== 'string' || !PAYMENT_ID_PATTERN.test(user.id)) return null;
+    const metadata = isRec(user.user_metadata) ? user.user_metadata : {};
+    return {
+        id: user.id,
+        email: typeof user.email === 'string' && user.email ? user.email : null,
+        username: typeof metadata.username === 'string' && metadata.username ? metadata.username : null,
+    };
+};
+
+const callRpc = async (name: string, args: Rec): Promise<unknown> => {
+    const { supabaseUrl, serviceRoleKey } = serviceConfig();
+    const response = await fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
             apikey: serviceRoleKey,
             Authorization: `Bearer ${serviceRoleKey}`,
         },
-        body: JSON.stringify({ p_order_id: orderId }),
+        body: JSON.stringify(args),
     });
-    if (!response.ok) throw new Error(`Code issuance failed with HTTP ${response.status}.`);
-
-    const result = await response.json();
-    const issued = Array.isArray(result) ? result[0] : null;
-    if (!isRec(issued) || typeof issued.code !== 'string' || typeof issued.expires_at !== 'string') {
-        throw new Error('Code issuance returned an invalid response.');
-    }
-    return { code: issued.code, expiresAt: issued.expires_at };
+    if (!response.ok) throw new Error(`${name} failed with HTTP ${response.status}.`);
+    return await response.json();
 };
 
-const handleCheckStatus = async (payload: Rec): Promise<Response> => {
+/**
+ * Records the order for this user when `create` is set (new payments), or reads
+ * it back (status checks). Returns null when the order belongs to someone else
+ * or, for a check, does not exist.
+ */
+const claimOrder = async (orderId: string, user: CallerUser, create: boolean): Promise<{ status: string } | null> => {
+    const result = await callRpc('register_vip_payment', { p_order_id: orderId, p_user_id: user.id, p_create: create });
+    if (result === null) return null;
+    if (!isRec(result) || typeof result.userId !== 'string' || typeof result.status !== 'string') {
+        throw new Error('register_vip_payment returned an invalid response.');
+    }
+    return result.userId === user.id ? { status: result.status } : null;
+};
+
+const activateSubscription = async (orderId: string): Promise<{ plan: string; expiresAt: string }> => {
+    const result = await callRpc('activate_vip_subscription', { p_order_id: orderId });
+    if (!isRec(result) || typeof result.plan !== 'string' || typeof result.expiresAt !== 'string') {
+        throw new Error('activate_vip_subscription returned an invalid response.');
+    }
+    return { plan: result.plan, expiresAt: result.expiresAt };
+};
+
+const completedResponse = async (orderId: string): Promise<Response> => {
+    try {
+        const access = await activateSubscription(orderId);
+        return jsonResp({ status: 'completed', plan: access.plan, expiresAt: access.expiresAt }, 200);
+    } catch (error) {
+        console.error('Unable to activate the paid subscription.', error);
+        return jsonResp({ error: 'Paiement confirmé, mais l’abonnement n’a pas pu être activé. Réessayez la vérification.' }, 503);
+    }
+};
+
+const ORDER_FORBIDDEN = 'Cette commande n’appartient pas à votre compte.';
+
+const handleCheckStatus = async (payload: Rec, user: CallerUser): Promise<Response> => {
     const { paymentId, orderId } = payload;
     if (typeof paymentId !== 'string' || !PAYMENT_ID_PATTERN.test(paymentId)) {
         return jsonResp({ error: 'Référence de paiement invalide.' }, 400);
@@ -156,6 +228,9 @@ const handleCheckStatus = async (payload: Rec): Promise<Response> => {
     if (typeof orderId !== 'string' || !ORDER_ID_PATTERN.test(orderId)) {
         return jsonResp({ error: 'Référence de commande invalide.' }, 400);
     }
+    const order = await claimOrder(orderId, user, false);
+    if (!order) return jsonResp({ error: ORDER_FORBIDDEN }, 403);
+    if (order.status === 'completed') return await completedResponse(orderId);
 
     let response;
     try {
@@ -185,16 +260,10 @@ const handleCheckStatus = async (payload: Rec): Promise<Response> => {
         return jsonResp({ error: 'Ce paiement ne correspond pas à cet abonnement.' }, 403);
     }
 
-    try {
-        const access = await issueVipAccessCode(orderId);
-        return jsonResp({ status, accessCode: access.code, expiresAt: access.expiresAt, plan: planFor(orderId).plan }, 200);
-    } catch (error) {
-        console.error('Unable to issue the paid VIP access code.', error);
-        return jsonResp({ error: 'Paiement confirmé, mais le code d’accès n’a pas pu être créé. Réessayez la vérification.' }, 503);
-    }
+    return await completedResponse(orderId);
 };
 
-const handleInitiate = async (payload: Rec): Promise<Response> => {
+const handleInitiate = async (payload: Rec, user: CallerUser): Promise<Response> => {
     const { orderId, network, paymentPhone, otp } = payload;
     if (typeof orderId !== 'string' || !ORDER_ID_PATTERN.test(orderId)) {
         return jsonResp({ error: 'Référence de commande invalide.' }, 400);
@@ -214,6 +283,9 @@ const handleInitiate = async (payload: Rec): Promise<Response> => {
     if (selectedNetwork.otpRequired && !/^\d{4,8}$/.test(otpValue)) {
         return jsonResp({ error: 'Saisissez le code de paiement Orange Money obtenu par USSD.' }, 400);
     }
+    const order = await claimOrder(orderId, user, true);
+    if (!order) return jsonResp({ error: ORDER_FORBIDDEN }, 403);
+    if (order.status === 'completed') return await completedResponse(orderId);
 
     const body: Rec = {
         amount: amountFor(orderId).toFixed(2),
@@ -221,9 +293,9 @@ const handleInitiate = async (payload: Rec): Promise<Response> => {
         country: selectedNetwork.country,
         network,
         description: descriptionFor(orderId),
-        metadata: { order_id: orderId, purchase_type: 'subscription', plan: planFor(orderId).plan },
+        metadata: { order_id: orderId, purchase_type: 'subscription', plan: planFor(orderId).plan, user_id: user.id },
         customer: {
-            email: Deno.env.get('SASPAY_CUSTOMER_EMAIL') || 'vip@zonedepapy.com',
+            email: user.email || Deno.env.get('SASPAY_CUSTOMER_EMAIL') || 'vip@zonedepapy.com',
             first_name: 'Client',
             last_name: 'VIP',
             phone: `+${selectedNetwork.dialCode}${localNumber}`,
@@ -341,11 +413,16 @@ const hostedSessionResponse = (session: Rec, status: 'pending' | 'paid'): Respon
     }, 200);
 };
 
-const handleCreateHostedVipCheckout = async (payload: Rec): Promise<Response> => {
+const handleCreateHostedVipCheckout = async (payload: Rec, user: CallerUser): Promise<Response> => {
     const orderId = payload.orderId;
     const country = typeof payload.country === 'string' ? payload.country.trim().toUpperCase() : null;
-    const customerName = typeof payload.customerName === 'string' ? payload.customerName.trim() : '';
-    const customerEmail = typeof payload.customerEmail === 'string' ? payload.customerEmail.trim() : '';
+    // The account email is used when available; the name defaults to the username.
+    const customerName = (typeof payload.customerName === 'string' && payload.customerName.trim())
+        || user.username
+        || (user.email ? user.email.split('@')[0] : '')
+        || 'Client VIP';
+    const customerEmail = user.email
+        || (typeof payload.customerEmail === 'string' ? payload.customerEmail.trim() : '');
     if (typeof orderId !== 'string' || !ORDER_ID_PATTERN.test(orderId)) {
         return jsonResp({ error: 'Référence de commande invalide.' }, 400);
     }
@@ -358,6 +435,8 @@ const handleCreateHostedVipCheckout = async (payload: Rec): Promise<Response> =>
     if (customerEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
         return jsonResp({ error: 'Saisissez une adresse e-mail valide.' }, 400);
     }
+    const order = await claimOrder(orderId, user, true);
+    if (!order) return jsonResp({ error: ORDER_FORBIDDEN }, 403);
 
     // Both lookups run at the same time; a PAID session still takes priority over a PENDING one.
     const statuses = ['PAID', 'PENDING'] as const;
@@ -403,6 +482,7 @@ const handleCreateHostedVipCheckout = async (payload: Rec): Promise<Response> =>
                     order_id: orderId,
                     purchase_type: 'vip_subscription',
                     plan: planFor(orderId).plan,
+                    user_id: user.id,
                     ...(country ? { country_code: country } : {}),
                 },
             }),
@@ -425,7 +505,7 @@ const handleCreateHostedVipCheckout = async (payload: Rec): Promise<Response> =>
     return hostedSessionResponse(session, 'pending');
 };
 
-const handleCheckHostedVipCheckout = async (payload: Rec): Promise<Response> => {
+const handleCheckHostedVipCheckout = async (payload: Rec, user: CallerUser): Promise<Response> => {
     const sessionId = payload.paymentId;
     const orderId = payload.orderId;
     if (typeof sessionId !== 'string' || !PAYMENT_ID_PATTERN.test(sessionId)) {
@@ -434,6 +514,9 @@ const handleCheckHostedVipCheckout = async (payload: Rec): Promise<Response> => 
     if (typeof orderId !== 'string' || !ORDER_ID_PATTERN.test(orderId)) {
         return jsonResp({ error: 'Référence de commande invalide.' }, 400);
     }
+    const order = await claimOrder(orderId, user, false);
+    if (!order) return jsonResp({ error: ORDER_FORBIDDEN }, 403);
+    if (order.status === 'completed') return await completedResponse(orderId);
 
     let statusResponse;
     try {
@@ -471,13 +554,7 @@ const handleCheckHostedVipCheckout = async (payload: Rec): Promise<Response> => 
             return jsonResp({ error: 'Ce paiement ne correspond pas à cet abonnement.' }, 403);
         }
 
-        try {
-            const access = await issueVipAccessCode(orderId);
-            return jsonResp({ status: 'completed', accessCode: access.code, expiresAt: access.expiresAt, plan: planFor(orderId).plan }, 200);
-        } catch (error) {
-            console.error('Unable to issue the paid VIP access code.', error);
-            return jsonResp({ error: 'Paiement confirmé, mais le code d’accès n’a pas pu être créé. Réessayez la vérification.' }, 503);
-        }
+        return await completedResponse(orderId);
     }
 
     const status = sessionStatus === 'CANCELLED' ? 'cancelled'
@@ -500,8 +577,24 @@ Deno.serve(async (req) => {
     if (!Deno.env.get('SASPAY_SECRET_KEY')) return jsonResp({ error: 'Service de paiement non configuré.' }, 500);
 
     if (payload.action === 'list-countries') return await handleListCountries();
-    if (payload.action === 'check-status') return await handleCheckStatus(payload);
-    if (payload.action === 'create-hosted-vip-checkout') return await handleCreateHostedVipCheckout(payload);
-    if (payload.action === 'check-checkout-session') return await handleCheckHostedVipCheckout(payload);
-    return await handleInitiate(payload);
+
+    // Every other action needs a signed-in account.
+    let user: CallerUser | null;
+    try {
+        user = await resolveUser(req);
+    } catch (error) {
+        console.error('User verification failed.', error);
+        return jsonResp({ error: 'Impossible de vérifier votre compte. Réessayez.' }, 503);
+    }
+    if (!user) return jsonResp({ error: 'Connectez-vous pour payer votre abonnement.' }, 401);
+
+    try {
+        if (payload.action === 'check-status') return await handleCheckStatus(payload, user);
+        if (payload.action === 'create-hosted-vip-checkout') return await handleCreateHostedVipCheckout(payload, user);
+        if (payload.action === 'check-checkout-session') return await handleCheckHostedVipCheckout(payload, user);
+        return await handleInitiate(payload, user);
+    } catch (error) {
+        console.error('Subscription order handling failed.', error);
+        return jsonResp({ error: 'Le service d’abonnement est momentanément indisponible. Réessayez.' }, 503);
+    }
 });

@@ -33,8 +33,8 @@ export const PlanTeaser: React.FC<PlanTeaserProps> = ({ onSelect, isWide }) => {
             price: en ? '$50' : '30 500 FCFA',
             period: en ? '/ month' : '/ mois',
             features: en
-                ? ['The full VIP library', '30-day access']
-                : ['Toute la bibliothèque VIP', 'Accès 30 jours'],
+                ? ['The full VIP library', 'Private messages with Jojo', '30-day access']
+                : ['Toute la bibliothèque VIP', 'Messages privés avec Jojo', 'Accès 30 jours'],
             highlighted: false,
         },
         {

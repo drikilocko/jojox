@@ -13,9 +13,33 @@ The local app configuration is in `.env.local`; `.env.example` shows the require
 
 Email/password authentication is ready. To use Google sign-in, enable the Google provider in Supabase Authentication and configure its OAuth credentials. In **Authentication → URL Configuration → Redirect URLs**, allow the production URL where this app is hosted and the local `localhost` origin used during development.
 
+## SQL run order
+
+Run these files in the Supabase SQL Editor, in this order. Each one is safe to run again.
+
+1. `schema.sql` — profiles, shop tables, sign-up trigger.
+2. `video-library.sql` — videos table, private `vip-videos` bucket, admin role for `jojo@gmail.com` (create that Auth user first).
+3. `plans.sql` — Premium audience and custom ("sur mesure") requests.
+4. `admin-dashboard.sql` — older dashboard function (replaced by step 5; do not rerun it after step 5).
+5. `social.sql` — accounts and the social layer: `username` / `bio` / `is_blocked` on profiles, `vip_subscriptions`, `vip_payments`, likes, saves, views, comments, the public `avatars` bucket, all user and admin RPCs, the account-based `vip_admin_stats()`, and the admin username `jojo`.
+6. `chat.sql` — private messages between members and Jojo (`vip_messages`), deleted after 24 hours by an hourly `pg_cron` job (`purge-vip-messages`) and ignored by every read after 24 hours.
+
+7. `media.sql` — photo posts (`vip_videos.media_type`, PNG allowed in `vip-videos`) and 24-hour stories (`vip_stories`, views, admin RPCs, hourly `pg_cron` job `purge-vip-stories`). Rerun it after rerunning `social.sql` or `video-library.sql`, which would undo its changes to the feed and the bucket. Files of expired or deleted stories are removed by the `video-library` function on the next feed request.
+
+`access-codes.sql` is obsolete: accounts replaced access codes, so it no longer needs to be run.
+
+Apply steps 5 to 7 **before** deploying the updated edge functions: `video-library` calls `vip_feed_for` and `saspay-checkout` calls `register_vip_payment` and `activate_vip_subscription`.
+
+```sh
+supabase functions deploy video-library --no-verify-jwt
+supabase functions deploy saspay-checkout --no-verify-jwt
+```
+
+Both functions verify the caller's user token themselves (`GET /auth/v1/user`). `saspay-checkout` requires a signed-in account for every action except `list-countries`; each order (`PASS-<digits>` Standard, `PREM-<digits>` Premium) is recorded for that account in `vip_payments`, another account's order is refused (403), and once SasPay confirms the payment the account's subscription is activated for 30 days (a renewal of the same active plan adds 30 days; a plan change starts a new 30 days). The response is `{status: 'completed', plan, expiresAt}`. `video-library` accepts `{"action": "feed"}` (alias `"public"`, used by the keepalive) with an optional user token.
+
 ## SasPay for the VIP pass
 
-The VIP screen loads the active country list through the `saspay-checkout` Edge Function and uses the selected country to preselect the hosted checkout. For the six countries with a direct Mobile Money integration, customers can choose a supported operator and enter their phone number, or select other payment methods. Other countries go directly to hosted checkout, where the available methods and country-specific fields are shown. Name and email are required for hosted checkout. Both flows verify payment server-side before issuing an access code. The secret key is never sent to the app.
+The VIP screen loads the active country list through the `saspay-checkout` Edge Function and uses the selected country to preselect the hosted checkout. For the six countries with a direct Mobile Money integration, customers can choose a supported operator and enter their phone number, or select other payment methods. Other countries go directly to hosted checkout, where the available methods and country-specific fields are shown. Name and email are required for hosted checkout. Both flows verify payment server-side before activating the account's subscription. The secret key is never sent to the app.
 
 1. In the SasPay dashboard (https://app.saspay.me → Développeur), create a secret API key with the `PAYIN` (or `BOTH`) scope.
 2. In the Supabase Dashboard, open **Edge Functions → Secrets** and set `SASPAY_SECRET_KEY` to that key (`sk_live_...`). Never use an `EXPO_PUBLIC_` prefix for it and never put it in the app.
@@ -29,16 +53,16 @@ The VIP screen loads the active country list through the `saspay-checkout` Edge 
    supabase functions deploy saspay-checkout --no-verify-jwt
    ```
 
-VIP access can be activated with an access code or by paying for a subscription. Codes are stored as hashes in `access-codes.sql`; run that file in the Supabase SQL Editor after `schema.sql`. It is safe to run again when adding codes. Seeded codes grant 30 days from first activation and are locked to the first app installation that redeems them. The VIP session locks again after 10 minutes without interaction; active video playback counts as activity. During the code's 30-day validity, the member can re-enter it on the same installation to unlock again. Keep using the same site origin and don't clear that browser's site data, because a different installation cannot redeem a device-locked code.
+Members sign up with an email, a password and a username, then pay with SasPay to activate a Standard or Premium subscription on their account. Access codes are no longer used.
 
-The VIP pass costs 30,500 XOF (displayed as approximately 50 USD). The function validates the amount, currency, description, and order reference for direct Softpay payments; for hosted checkout, it also verifies the session is `PAID`, its transaction is `SUCCESS`, and the session details match the order. It then calls `issue_vip_access_code` with Supabase's server-side `SUPABASE_SERVICE_ROLE_KEY`. The app redeems the returned code on the current installation and offers copy/download actions. Never expose the service-role key in the app.
+The VIP pass costs 30,500 XOF (displayed as approximately 50 USD). The function validates the amount, currency, description, and order reference for direct Softpay payments; for hosted checkout, it also verifies the session is `PAID`, its transaction is `SUCCESS`, and the session details match the order. It then calls `activate_vip_subscription` with Supabase's server-side `SUPABASE_SERVICE_ROLE_KEY`. Never expose the service-role key in the app.
 
 ## VIP video library and admin
 
 1. Create the Supabase Auth user `jojo@gmail.com` in **Authentication → Users** and set its password there. Supabase hashes Auth passwords; do not put the password or its hash in the app.
 2. Run `video-library.sql` in the same project's SQL Editor after `schema.sql`. It grants that account the admin role, creates a private `vip-videos` Storage bucket, and installs the row/storage policies. If the video table already exists, rerun the script to add the `cover_path` column and allow JPEG and WebP covers.
-3. Deploy the public/member video feed with `supabase functions deploy video-library --no-verify-jwt`. The preview feed returns playable URLs only for public videos. Private videos appear as locked cards with blurred covers; no private video URL or title is returned to preview visitors. For member videos, the function validates the saved access code and installation ID before creating short-lived signed URLs.
-4. Open `/admin` and sign in with `jojo@gmail.com`. Uploads are limited to 100 MiB and accepted formats are MP4, WebM, and QuickTime; the admin page creates a blurred cover from the video's first frame and shows combined upload progress in percent and MiB. The administrator can set each video to public or members-only.
+3. Deploy the public/member video feed with `supabase functions deploy video-library --no-verify-jwt`. The preview feed returns playable URLs only for public videos. Private videos appear as locked cards with blurred covers; no private video URL or title is returned to preview visitors. For member and Premium videos, the function checks the signed-in account's subscription before creating short-lived signed URLs.
+4. Open `/admin` and sign in with `jojo@gmail.com`. The admin space is Jojo's profile page: profile header (photo, username, bio, counts), a 3-column grid of posts, archive, members (search, plan, block/unblock), messages, and statistics with custom requests. "New post" uploads a video (MP4, WebM or QuickTime, 100 MiB max), makes a blurred cover (from a chosen frame or a picture), then takes a caption and an audience (Public, Members, Premium). Each post can be edited, pinned, archived, have its comments turned off, or be deleted; the admin sees who liked it and its views, and can reply to, hide or delete any comment. In development, `http://localhost:8081/admin?demo=fr` (or `?demo=en`) shows the admin space with sample data and no network access.
 
 The home screen's “Try for free” button lists only public videos. Admin password changes are managed through Supabase Auth, not source code or SQL.
 

@@ -24,8 +24,8 @@ export const PLANS: Record<PlanId, PlanInfo> = {
         name: { fr: 'Standard', en: 'Standard' },
         tagline: { fr: 'L’accès VIP essentiel', en: 'The essential VIP access' },
         features: {
-            fr: ['Toutes les vidéos membres', 'Accès 30 jours', 'Code personnel'],
-            en: ['All member videos', '30-day access', 'Personal code'],
+            fr: ['Toutes les vidéos membres', 'Accès 30 jours', 'Compte personnel'],
+            en: ['All member videos', '30-day access', 'Personal account'],
         },
     },
     premium: {

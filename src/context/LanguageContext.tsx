@@ -12,6 +12,7 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+import { demoLanguage } from '../lib/demo';
 
 export type Language = 'en' | 'fr';
 
@@ -298,12 +299,6 @@ const frenchTranslations: Record<string, string> = {
     'Mobile Money recommended in Togo 🇹🇬': 'Paiement Mobile Money recommandé au Togo 🇹🇬',
     'Selected payment method': 'Mode de paiement sélectionné',
     'PAPY Points': 'Points PAPY',
-    'La boutique': 'Shop',
-    'Tous les produits': 'All products',
-    'Mon espace': 'My account',
-    'Mon compte': 'My account',
-    'Mes favoris': 'My wishlist',
-    'Mon panier': 'My cart',
     'Une sélection technologique pour le quotidien': 'Thoughtfully selected technology for everyday life',
     'Paiement mobile simple et sécurisé': 'Simple and secure mobile payment',
     'Suivi de commande depuis votre compte': 'Track your order from your account',
@@ -390,7 +385,7 @@ const englishTranslations: Record<string, string> = {
     'Wave Sénégal': 'Wave Senegal',
     '2. Choisissez votre opérateur Mobile Money': '2. Choose your Mobile Money provider',
     'Votre numéro de téléphone': 'Your phone number',
-    'Une demande de paiement SasPay sera envoyée sur votre mobile. L’accès sera ouvert uniquement après confirmation du paiement.': 'A SasPay payment request will be sent to your phone. Access is granted only after payment is confirmed.',
+    'Une demande de paiement sera envoyée sur votre mobile. L’accès sera ouvert uniquement après confirmation du paiement.': 'A payment request will be sent to your phone. Access is granted only after payment is confirmed.',
     'Code de paiement Orange Money': 'Orange Money payment code',
     'Composez #144*82# sur votre téléphone pour obtenir votre code de paiement, puis saisissez-le ici.': 'Dial #144*82# on your phone to get your payment code, then enter it here.',
     'Générez un code de paiement depuis le menu Orange Money (USSD) de votre téléphone, puis saisissez-le ici.': 'Generate a payment code from the Orange Money (USSD) menu on your phone, then enter it here.',
@@ -486,11 +481,14 @@ interface LanguageContextValue {
 const LanguageContext = createContext<LanguageContextValue | undefined>(undefined);
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const [language, setLanguageState] = useState<Language>('en');
-    const [languageReady, setLanguageReady] = useState(false);
+    // ?demo=fr / ?demo=en forces the language (screenshots), without asking.
+    const forcedLanguage = demoLanguage();
+    const [language, setLanguageState] = useState<Language>(forcedLanguage ?? 'en');
+    const [languageReady, setLanguageReady] = useState(forcedLanguage !== null);
     const [showLanguagePrompt, setShowLanguagePrompt] = useState(false);
 
     useEffect(() => {
+        if (forcedLanguage) return;
         let mounted = true;
         AsyncStorage.getItem(LANGUAGE_STORAGE_KEY)
             .then((savedLanguage) => {
@@ -517,6 +515,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const setLanguage = (nextLanguage: Language) => {
         setLanguageState(nextLanguage);
         setShowLanguagePrompt(false);
+        if (forcedLanguage) return;
         AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, nextLanguage).catch((error: unknown) => {
             console.error('Unable to save language preference.', error);
         });

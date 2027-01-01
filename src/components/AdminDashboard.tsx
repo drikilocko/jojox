@@ -11,6 +11,8 @@ interface RecentPayment {
     active: boolean;
     plan?: 'standard' | 'premium';
     amountXof?: number;
+    username?: string | null;
+    email?: string | null;
 }
 
 interface CustomRequest {
@@ -37,6 +39,8 @@ interface VipStats {
     revenueThisMonthXof: number;
     codesUnused: number;
     codesUsed: number;
+    /** Registered users (supabase/social.sql). */
+    members?: number;
     recentPayments: RecentPayment[];
 }
 
@@ -63,6 +67,7 @@ const demoStats = (): VipStats => {
             active: expiresAt > now,
             plan: premium ? 'premium' as const : 'standard' as const,
             amountXof: premium ? 50000 : 30500,
+            username: ['awa.k', 'kofi_228', 'yao.officiel', 'mariam.d', 'sena.b'][index % 5],
         };
     });
     return {
@@ -71,15 +76,16 @@ const demoStats = (): VipStats => {
         activePremium: 4,
         openRequests: 2,
         activeSubscribers: 12,
-        activePaid: 9,
-        activeCodes: 3,
+        activePaid: 12,
+        activeCodes: 0,
+        members: 48,
         paidTotal: 14,
         paidThisMonth: 8,
         paidLast7Days: 6,
         revenueTotalXof: 10 * 30500 + 4 * 50000,
         revenueThisMonthXof: 5 * 30500 + 3 * 50000,
-        codesUnused: 4,
-        codesUsed: 3,
+        codesUnused: 0,
+        codesUsed: 0,
         recentPayments: payments,
     };
 };
@@ -187,7 +193,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
             const { data, error: rpcError } = await supabase.rpc('vip_admin_stats');
             if (rpcError) {
                 setError(rpcError.code === 'PGRST202'
-                    ? t('Le tableau de bord n’est pas encore installé : exécute supabase/admin-dashboard.sql.', 'The dashboard is not installed yet: run supabase/admin-dashboard.sql.')
+                    ? t('Le tableau de bord n’est pas encore installé : exécute supabase/social.sql.', 'The dashboard is not installed yet: run supabase/social.sql.')
                     : rpcError.message);
             } else {
                 setStats(data as VipStats);
@@ -206,7 +212,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
             icon: 'users',
             label: t('Abonnés', 'Active'),
             value: String(stats.activeSubscribers),
-            detail: t(`${stats.activePremium ?? 0} premium · ${stats.activeCodes} code`, `${stats.activePremium ?? 0} premium · ${stats.activeCodes} code`),
+            detail: stats.members !== undefined
+                ? t(`${stats.activePremium ?? 0} premium · ${stats.members} inscrits`, `${stats.activePremium ?? 0} premium · ${stats.members} members`)
+                : t(`${stats.activePremium ?? 0} premium · ${stats.activeCodes} code`, `${stats.activePremium ?? 0} premium · ${stats.activeCodes} code`),
             accent: '#a78bfa',
         },
         {
@@ -498,6 +506,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
                                 [t('Formule', 'Plan'), selected.plan === 'premium'
                                     ? t('Premium · 30 jours', 'Premium · 30 days')
                                     : t('Standard · 30 jours', 'Standard · 30 days')],
+                                ...(selected.username || selected.email
+                                    ? [[t('Membre', 'Member'), selected.username ?? selected.email ?? ''] as [string, string]]
+                                    : []),
                                 [t('Référence', 'Reference'), selected.orderId],
                             ];
                             return (
@@ -642,11 +653,12 @@ const styles = StyleSheet.create({
     },
     statLabel: {
         flex: 1,
-        minWidth: 0,
+        minWidth: 68,
         color: '#e2e8f0',
         fontWeight: '600',
     },
     statValue: {
+        flexShrink: 1,
         fontWeight: '800',
         fontVariant: ['tabular-nums'],
     },

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, SafeAreaView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, SafeAreaView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import {
     Montserrat_400Regular,
@@ -20,32 +20,60 @@ import {
     Montserrat_900Black,
 } from '@expo-google-fonts/montserrat/900Black';
 import { VipProvider, useVip } from './src/context/VipContext';
+import { SocialProvider } from './src/context/SocialContext';
 import { GateScreen } from './src/screens/GateScreen';
 import { QuickPaymentScreen } from './src/screens/QuickPaymentScreen';
 import { VideoAdminScreen } from './src/screens/VideoAdminScreen';
-import { VideoLibraryScreen } from './src/screens/VideoLibraryScreen';
-import { LanguageProvider } from './src/context/LanguageContext';
+import { AppShell } from './src/screens/social/AppShell';
+import { AuthScreen } from './src/screens/auth/AuthScreen';
+import { UsernameScreen } from './src/screens/auth/UsernameScreen';
+import { ResetPasswordScreen } from './src/screens/auth/ResetPasswordScreen';
+import { LanguageProvider, LocalizedText, useLanguage } from './src/context/LanguageContext';
 import { installWebInputFocus } from './src/lib/webInputFocus';
 
 installWebInputFocus();
 
+const Splash: React.FC = () => (
+    <View style={styles.loadingScreen}>
+        <View style={styles.loadingMark}>
+            <Text style={styles.loadingMarkText}>J</Text>
+        </View>
+        <ActivityIndicator size="small" color="#c4b5fd" />
+    </View>
+);
+
+const AccountError: React.FC = () => {
+    const { refreshAccount, signOut } = useVip();
+    const { language } = useLanguage();
+    const en = language === 'en';
+    return (
+        <View style={styles.loadingScreen}>
+            <LocalizedText style={styles.errorTitle}>{en ? 'Unable to load your account' : 'Impossible de charger votre compte'}</LocalizedText>
+            <LocalizedText style={styles.loadingText}>{en ? 'Check your connection and try again.' : 'Vérifiez votre connexion et réessayez.'}</LocalizedText>
+            <TouchableOpacity style={styles.retryButton} onPress={() => { void refreshAccount(); }}>
+                <LocalizedText style={styles.retryText}>{en ? 'Try again' : 'Réessayer'}</LocalizedText>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => { void signOut(); }}>
+                <LocalizedText style={styles.loadingText}>{en ? 'Sign out' : 'Se déconnecter'}</LocalizedText>
+            </TouchableOpacity>
+        </View>
+    );
+};
+
 const MainNavigator: React.FC = () => {
-    const { activeScreen } = useVip();
+    const { activeScreen, status, account, accountError, recovery } = useVip();
+    const signedIn = status === 'signed-in';
 
     const renderScreen = () => {
-        switch (activeScreen) {
-            case 'quick-payment':
-                return <QuickPaymentScreen />;
-            case 'video':
-                return <VideoLibraryScreen />;
-            case 'free-preview':
-                return <VideoLibraryScreen previewOnly />;
-            case 'admin':
-                return <VideoAdminScreen />;
-            case 'gate':
-            default:
-                return <GateScreen />;
-        }
+        // The admin route keeps its own sign-in (owned by the admin screen).
+        if (activeScreen === 'admin') return <VideoAdminScreen />;
+        if (status === 'loading' || (signedIn && !account && !accountError)) return <Splash />;
+        if (recovery) return <ResetPasswordScreen />;
+        if (signedIn && !account) return <AccountError />;
+        if (signedIn && account && !account.username) return <UsernameScreen />;
+        if (activeScreen === 'quick-payment') return signedIn ? <QuickPaymentScreen /> : <AuthScreen />;
+        if (activeScreen === 'auth' && !signedIn) return <AuthScreen />;
+        return signedIn ? <AppShell /> : <GateScreen />;
     };
 
     return <View style={styles.appWrapper}>{renderScreen()}</View>;
@@ -80,10 +108,12 @@ export default function App() {
     return (
         <LanguageProvider>
             <VipProvider>
-                <SafeAreaView style={styles.safeArea}>
-                    <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
-                    <MainNavigator />
-                </SafeAreaView>
+                <SocialProvider>
+                    <SafeAreaView style={styles.safeArea}>
+                        <StatusBar barStyle="light-content" backgroundColor="#07090f" />
+                        <MainNavigator />
+                    </SafeAreaView>
+                </SocialProvider>
             </VipProvider>
         </LanguageProvider>
     );
@@ -117,6 +147,23 @@ const styles = StyleSheet.create({
         color: '#94a3b8',
         fontSize: 14,
         fontWeight: '600',
+    },
+    errorTitle: {
+        color: '#ffffff',
+        fontSize: 17,
+        fontWeight: '700',
+        textAlign: 'center',
+    },
+    retryButton: {
+        paddingHorizontal: 22,
+        paddingVertical: 12,
+        borderRadius: 12,
+        backgroundColor: '#6d28d9',
+    },
+    retryText: {
+        color: '#ffffff',
+        fontSize: 15,
+        fontWeight: '700',
     },
     safeArea: {
         flex: 1,

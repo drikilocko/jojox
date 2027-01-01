@@ -1,3 +1,12 @@
+// Video feed. Deployed with --no-verify-jwt: the optional user token is
+// verified here (GET /auth/v1/user). Action "feed" (alias "public", used by
+// the keepalive) returns {plan, isAdmin, videos:[...]}, pinned first then
+// newest. Locked videos get no video URL and a generic title; their cover is
+// still sent (blurred in the app). Archived posts and view counts are only
+// returned to the admin. Photo posts have imageUrl instead of videoUrl. The
+// response also lists the stories of the last 24 h (oldest first) and removes
+// the files of expired or deleted stories in the background.
+
 const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -23,6 +32,7 @@ async function createSignedUrl(
     supabaseUrl: string,
     headers: ReturnType<typeof getSupabaseHeaders>,
     objectPath: string,
+    expiresIn = 3600,
 ): Promise<string> {
     const encodedPath = objectPath.split('/').map(encodeURIComponent).join('/');
     const response = await fetch(
@@ -30,7 +40,7 @@ async function createSignedUrl(
         {
             method: 'POST',
             headers,
-            body: JSON.stringify({ expiresIn: 3600 }),
+            body: JSON.stringify({ expiresIn }),
         },
     );
     if (!response.ok) throw new Error('Unable to sign a video library object.');
@@ -44,6 +54,111 @@ async function createSignedUrl(
     if (signedPath.startsWith('http')) return signedPath;
     if (signedPath.startsWith('/storage/v1/')) return `${supabaseUrl}${signedPath}`;
     return `${supabaseUrl}/storage/v1${signedPath.startsWith('/') ? signedPath : `/${signedPath}`}`;
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The signed-in user's id, or null (no token, publishable key, or invalid token). */
+async function resolveUserId(request: Request, supabaseUrl: string, serviceRoleKey: string): Promise<string | null> {
+    const header = request.headers.get('authorization') ?? '';
+    const token = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
+    if (!token || token.startsWith('sb_') || token.split('.').length !== 3) return null;
+    const apikey = request.headers.get('apikey') || Deno.env.get('SUPABASE_ANON_KEY') || serviceRoleKey;
+    try {
+        const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+            headers: { apikey, Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) return null;
+        const user: unknown = await response.json();
+        return isRecord(user) && typeof user.id === 'string' && UUID_PATTERN.test(user.id) ? user.id : null;
+    } catch {
+        console.error('Unable to verify the user token for the video feed.');
+        return null;
+    }
+}
+
+const lockedTitle = (visibility: string) =>
+    visibility === 'premium' ? 'Contenu Premium' : 'Contenu réservé aux membres';
+
+const DAY_MS = 24 * 3600 * 1000;
+
+const callRpc = (supabaseUrl: string, headers: ReturnType<typeof getSupabaseHeaders>, name: string, body: Record<string, unknown>) =>
+    fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, { method: 'POST', headers, body: JSON.stringify(body) });
+
+/** Stories the caller may know about; an error never breaks the post feed. */
+async function loadStories(supabaseUrl: string, headers: ReturnType<typeof getSupabaseHeaders>, userId: string | null) {
+    try {
+        const response = await callRpc(supabaseUrl, headers, 'vip_stories_for', { p_user_id: userId });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const rows: unknown = await response.json();
+        if (!Array.isArray(rows)) throw new Error('Invalid response.');
+
+        const stories = await Promise.all(rows.map(async (story) => {
+            if (
+                !isRecord(story)
+                || typeof story.id !== 'string'
+                || typeof story.objectPath !== 'string'
+                || typeof story.createdAt !== 'string'
+            ) return null;
+            // A signed URL never outlives the story.
+            const remaining = Math.floor((Date.parse(story.createdAt) + DAY_MS - Date.now()) / 1000);
+            if (!(remaining > 0)) return null;
+            const locked = story.canSee !== true;
+            let url: string | null = null;
+            if (!locked) {
+                try {
+                    url = await createSignedUrl(supabaseUrl, headers, story.objectPath, Math.min(3600, remaining));
+                } catch {
+                    console.error('Unable to sign a story file.');
+                    return null;
+                }
+            }
+            return {
+                id: story.id,
+                mediaType: story.mediaType === 'video' ? 'video' : 'photo',
+                url,
+                createdAt: story.createdAt,
+                visibility: story.visibility,
+                locked,
+                seen: story.seen === true,
+            };
+        }));
+        return stories.filter((story) => story !== null);
+    } catch (error) {
+        console.error('Unable to load the stories.', error);
+        return [];
+    }
+}
+
+/** Deletes expired stories, then removes the queued files through the Storage API. */
+async function purgeStories(supabaseUrl: string, headers: ReturnType<typeof getSupabaseHeaders>) {
+    try {
+        const purge = await callRpc(supabaseUrl, headers, 'purge_old_stories', {});
+        if (!purge.ok) return;
+        const queued = await fetch(`${supabaseUrl}/rest/v1/vip_story_trash?select=object_path&limit=50`, { headers });
+        if (!queued.ok) return;
+        const rows: unknown = await queued.json();
+        const paths = Array.isArray(rows)
+            ? rows.flatMap((row) => isRecord(row) && typeof row.object_path === 'string' && row.object_path.startsWith('stories/')
+                ? [row.object_path]
+                : [])
+            : [];
+        if (paths.length === 0) return;
+        const removal = await fetch(`${supabaseUrl}/storage/v1/object/vip-videos`, {
+            method: 'DELETE',
+            headers,
+            body: JSON.stringify({ prefixes: paths }),
+        });
+        if (!removal.ok) {
+            console.error('Unable to remove story files.', removal.status);
+            return;
+        }
+        // Story paths only contain [A-Za-z0-9._/-] (checked by admin_create_story).
+        const filter = encodeURIComponent(`(${paths.map((path) => `"${path}"`).join(',')})`);
+        await fetch(`${supabaseUrl}/rest/v1/vip_story_trash?object_path=in.${filter}`, { method: 'DELETE', headers });
+    } catch (error) {
+        console.error('Unable to purge old stories.', error);
+    }
 }
 
 Deno.serve(async (request) => {
@@ -62,90 +177,62 @@ Deno.serve(async (request) => {
     } catch {
         return jsonResponse({ error: 'Invalid request body.' }, 400);
     }
-
-    if (!isRecord(payload) || (payload.action !== 'public' && payload.action !== 'members')) {
+    if (!isRecord(payload) || (payload.action !== 'feed' && payload.action !== 'public')) {
         return jsonResponse({ error: 'Invalid video access request.' }, 400);
     }
 
-    let plan: 'none' | 'standard' | 'premium' = 'none';
-    if (payload.action === 'members') {
-        if (
-            typeof payload.code !== 'string'
-            || typeof payload.installationId !== 'string'
-            || payload.installationId.length < 20
-            || payload.installationId.length > 100
-        ) {
-            return jsonResponse({ error: 'An active membership is required.' }, 403);
-        }
-
-        const accessResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/redeem_vip_access`, {
-            method: 'POST',
-            headers: getSupabaseHeaders(serviceRoleKey),
-            body: JSON.stringify({
-                p_code: payload.code.trim(),
-                p_installation_id: payload.installationId,
-            }),
-        });
-        if (!accessResponse.ok) {
-            console.error('Unable to verify VIP access for the video library.');
-            return jsonResponse({ error: 'Unable to verify VIP access.' }, 503);
-        }
-
-        const access: unknown = await accessResponse.json();
-        if (
-            !isRecord(access)
-            || typeof access.expiresAt !== 'string'
-            || Date.parse(access.expiresAt) <= Date.now()
-        ) {
-            return jsonResponse({ error: 'An active membership is required.' }, 403);
-        }
-        plan = access.plan === 'premium' ? 'premium' : 'standard';
-    }
-
-    const query = new URLSearchParams({
-        select: 'id,title,description,object_path,cover_path,visibility,created_at',
-        order: 'created_at.desc',
-    });
-
+    const userId = await resolveUserId(request, supabaseUrl, serviceRoleKey);
     const headers = getSupabaseHeaders(serviceRoleKey);
-    const videosResponse = await fetch(`${supabaseUrl}/rest/v1/vip_videos?${query}`, { headers });
-    if (!videosResponse.ok) {
-        console.error('Unable to load video metadata.');
+    const feedResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/vip_feed_for`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ p_user_id: userId }),
+    });
+    if (!feedResponse.ok) {
+        console.error('Unable to load the video feed.', feedResponse.status);
         return jsonResponse({ error: 'Unable to load videos.' }, 503);
     }
 
-    const videos: unknown = await videosResponse.json();
-    if (!Array.isArray(videos)) {
+    const feed: unknown = await feedResponse.json();
+    if (!isRecord(feed) || !Array.isArray(feed.videos)) {
         return jsonResponse({ error: 'Invalid video library response.' }, 502);
     }
+    const isAdmin = feed.isAdmin === true;
+    const plan = feed.plan === 'premium' || feed.plan === 'standard' ? feed.plan : 'none';
 
     const result = [];
-    for (const video of videos) {
+    for (const video of feed.videos) {
         if (
             !isRecord(video)
             || typeof video.id !== 'string'
             || typeof video.title !== 'string'
-            || typeof video.description !== 'string'
-            || typeof video.object_path !== 'string'
-            || (video.cover_path !== null && typeof video.cover_path !== 'string')
+            || typeof video.caption !== 'string'
+            || typeof video.objectPath !== 'string'
+            || (video.coverPath !== null && typeof video.coverPath !== 'string')
             || (video.visibility !== 'public' && video.visibility !== 'members' && video.visibility !== 'premium')
-            || typeof video.created_at !== 'string'
+            || typeof video.createdAt !== 'string'
         ) {
             return jsonResponse({ error: 'Invalid video metadata.' }, 502);
         }
 
-        // Public videos are open to all; members videos need any plan; premium
-        // videos need the Premium plan.
-        const locked = (video.visibility === 'members' && plan === 'none')
-            || (video.visibility === 'premium' && plan !== 'premium');
+        const locked = video.canSee !== true;
+        const photo = video.mediaType === 'photo';
         let coverUrl: string | null = null;
-        let url: string | null = null;
+        let videoUrl: string | null = null;
+        let imageUrl: string | null = null;
         try {
-            if (locked && typeof video.cover_path === 'string') {
-                coverUrl = await createSignedUrl(supabaseUrl, headers, video.cover_path);
+            if (typeof video.coverPath === 'string') {
+                coverUrl = await createSignedUrl(supabaseUrl, headers, video.coverPath);
             }
             if (!locked) {
-                url = await createSignedUrl(supabaseUrl, headers, video.object_path);
+                const mediaUrl = await createSignedUrl(supabaseUrl, headers, video.objectPath);
+                if (photo) {
+                    // The sharp picture replaces the blurred teaser.
+                    imageUrl = mediaUrl;
+                    coverUrl = mediaUrl;
+                } else {
+                    videoUrl = mediaUrl;
+                }
             }
         } catch {
             console.error('Unable to prepare a video library object.');
@@ -154,17 +241,32 @@ Deno.serve(async (request) => {
 
         result.push({
             id: video.id,
-            title: locked
-                ? video.visibility === 'premium' ? 'Contenu Premium' : 'Contenu réservé aux membres'
-                : video.title,
-            description: locked ? '' : video.description,
+            mediaType: photo ? 'photo' : 'video',
+            title: locked ? lockedTitle(video.visibility) : video.title,
+            caption: locked ? '' : video.caption,
             visibility: video.visibility,
-            createdAt: video.created_at,
+            createdAt: video.createdAt,
+            pinned: video.pinned === true,
+            ...(isAdmin ? { archived: video.archived === true } : {}),
+            commentsEnabled: video.commentsEnabled !== false,
             locked,
+            videoUrl,
             coverUrl,
-            url,
+            imageUrl,
+            likeCount: Number(video.likeCount) || 0,
+            commentCount: Number(video.commentCount) || 0,
+            viewCount: isAdmin ? Number(video.viewCount) || 0 : null,
+            likedByMe: video.likedByMe === true,
+            savedByMe: video.savedByMe === true,
         });
     }
 
-    return jsonResponse({ videos: result, plan }, 200);
+    const stories = await loadStories(supabaseUrl, headers, userId);
+    const purge = purgeStories(supabaseUrl, headers);
+    const runtime = (globalThis as { EdgeRuntime?: { waitUntil(task: Promise<unknown>): void } }).EdgeRuntime;
+    if (runtime) runtime.waitUntil(purge);
+    else await purge;
+
+    // "videos" stays before "stories": the keepalive looks for "videos":[.
+    return jsonResponse({ plan, isAdmin, videos: result, stories }, 200);
 });

@@ -1,5 +1,10 @@
--- VIP admin dashboard: subscriber counts and revenue.
+-- VIP admin dashboard: subscriber counts and revenue (access-code version).
 -- Run in the Supabase SQL Editor after schema.sql and plans.sql. Safe to run again.
+--
+-- SUPERSEDED: supabase/social.sql redefines vip_admin_stats() from
+-- vip_payments + vip_subscriptions (accounts instead of codes). Run this file
+-- only before social.sql; rerunning it afterwards brings back the old figures
+-- (then run social.sql again).
 --
 -- A paid subscription is a vip_access_codes row with a payment_order_id: the
 -- saspay-checkout function issues one only after SasPay reports SUCCESS for
