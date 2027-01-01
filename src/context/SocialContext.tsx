@@ -17,6 +17,7 @@ import {
     toggleLike,
     toggleSave,
 } from '../lib/social';
+import { stableUrl } from '../lib/stableUrl';
 import { chatUnreadCount, CHAT_UNREAD_POLL_MS } from '../lib/chat';
 import { demoParam, isDemoMode } from '../lib/demo';
 import { LocalizedText as Text, useLanguage } from './LanguageContext';
@@ -25,6 +26,7 @@ import { CommentsSheet } from '../components/social/CommentsSheet';
 import { PostViewer } from '../components/social/PostViewer';
 import { StoryViewer } from '../components/social/StoryViewer';
 import { ChatScreen } from '../screens/social/ChatScreen';
+import { A, C } from '../components/social/theme';
 
 const SEEN_STORIES_KEY = '@jojo/seen-stories-v1';
 const STORY_LIFETIME_MS = 24 * 3600 * 1000;
@@ -43,7 +45,8 @@ interface SocialContextType {
     creator: Creator;
     loading: boolean;
     error: string | null;
-    refresh: () => Promise<void>;
+    /** `silent` reloads in the background: no spinner, media keeps playing. */
+    refresh: (silent?: boolean) => Promise<void>;
     like: (videoId: string, onlyLike?: boolean) => void;
     save: (videoId: string) => void;
     view: (videoId: string) => void;
@@ -100,22 +103,39 @@ export const SocialProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }, 2600);
     }, [toastOpacity]);
 
-    const refresh = useCallback(async () => {
+    const request = useRef(0);
+    const refresh = useCallback(async (silent = false) => {
         if (status === 'loading') return;
-        setLoading(true);
-        setError(null);
+        const current = ++request.current;
+        if (!silent) {
+            setLoading(true);
+            setError(null);
+        }
         try {
             let token: string | null = null;
             if (status === 'signed-in' && !isDemoMode()) {
                 const { data } = await supabase.auth.getSession();
                 token = data.session?.access_token ?? null;
             }
-            setFeed(await loadFeed(token));
+            const next = await loadFeed(token);
+            // A slower, older request must not overwrite a newer one.
+            if (current !== request.current) return;
+            setError(null);
+            setFeed({
+                ...next,
+                videos: next.videos.map((video) => ({
+                    ...video,
+                    videoUrl: stableUrl(video.videoUrl),
+                    imageUrl: stableUrl(video.imageUrl),
+                    coverUrl: stableUrl(video.coverUrl),
+                })),
+                stories: next.stories.map((story) => ({ ...story, url: stableUrl(story.url) })),
+            });
         } catch (loadError: unknown) {
             console.error('Unable to load the feed.', loadError);
-            setError(en ? 'Unable to load the posts.' : 'Impossible de charger les publications.');
+            if (!silent) setError(en ? 'Unable to load the posts.' : 'Impossible de charger les publications.');
         } finally {
-            setLoading(false);
+            if (current === request.current) setLoading(false);
         }
     }, [status, en]);
 
@@ -274,7 +294,8 @@ export const SocialProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         });
     }, [status]);
 
-    const videos = feed?.videos ?? [];
+    // Archived posts only reach the admin: the feed shows what members see.
+    const videos = useMemo(() => (feed?.videos ?? []).filter((video) => !video.archived), [feed]);
     // Jojo's stories of the last 24 h, oldest first.
     const stories = useMemo(
         () => (feed?.stories ?? []).filter((story) => Date.now() - Date.parse(story.createdAt) < STORY_LIFETIME_MS),
@@ -365,12 +386,12 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
         paddingVertical: 11,
         borderRadius: 12,
-        backgroundColor: 'rgba(30, 27, 75, 0.96)',
+        backgroundColor: A('deep', 96),
         borderWidth: 1,
-        borderColor: 'rgba(196, 181, 253, 0.35)',
+        borderColor: A('lilac', 35),
     },
     toastText: {
-        color: '#ffffff',
+        color: C.strong,
         fontSize: 14,
         fontWeight: '600',
         textAlign: 'center',

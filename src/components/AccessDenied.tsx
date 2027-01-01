@@ -1,0 +1,37 @@
+// "18 and over only" refusal. Without `onHome` there is no way past it.
+import React from 'react';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { LocalizedText as Text, useLanguage } from '../context/LanguageContext';
+import { C } from './social/theme';
+
+export const AccessDenied: React.FC<{ onHome?: () => void }> = ({ onHome }) => {
+    const { language } = useLanguage();
+    const en = language === 'en';
+    return (
+        <View style={styles.page}>
+            <View style={styles.icon}><Feather name="slash" size={34} color={C.danger} /></View>
+            <Text style={styles.title} accessibilityRole="header">{en ? 'Access denied' : 'Accès refusé'}</Text>
+            <Text style={styles.text}>
+                {en ? 'You must be 18 or older to create an account.' : 'Vous devez avoir 18 ans ou plus pour créer un compte.'}
+            </Text>
+            {onHome && (
+                <TouchableOpacity style={styles.button} onPress={onHome} accessibilityRole="button">
+                    <Text style={styles.buttonText}>{en ? 'Back to home' : 'Retour à l’accueil'}</Text>
+                </TouchableOpacity>
+            )}
+        </View>
+    );
+};
+
+const styles = StyleSheet.create({
+    page: { flex: 1, minHeight: '100%', alignItems: 'center', justifyContent: 'center', gap: 14, padding: 28, backgroundColor: C.bg },
+    icon: {
+        width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center',
+        borderWidth: 2, borderColor: C.danger,
+    },
+    title: { color: C.strong, fontSize: 24, fontWeight: '800', textAlign: 'center' },
+    text: { maxWidth: 360, color: C.soft, fontSize: 16, lineHeight: 24, textAlign: 'center' },
+    button: { marginTop: 8, paddingHorizontal: 24, paddingVertical: 13, borderRadius: 12, backgroundColor: C.raised },
+    buttonText: { color: C.text, fontSize: 15, fontWeight: '700' },
+});

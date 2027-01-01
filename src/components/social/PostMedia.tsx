@@ -82,7 +82,7 @@ export const LockedOverlay: React.FC<{
                     blurRadius={compact ? 14 : 22}
                 />
             ) : (
-                <LinearGradient colors={['#2e1065', '#0f172a']} style={StyleSheet.absoluteFill} />
+                <LinearGradient colors={[C.media3, '#0f172a']} style={StyleSheet.absoluteFill} />
             )}
             <LinearGradient
                 colors={['rgba(7, 9, 15, 0.25)', 'rgba(7, 9, 15, 0.55)', 'rgba(7, 9, 15, 0.8)']}
@@ -91,7 +91,7 @@ export const LockedOverlay: React.FC<{
             <View style={[StyleSheet.absoluteFill, styles.center, { padding: compact ? 6 : 24 }]}>
                 <View style={[styles.lockCircle, compact && styles.lockCircleCompact, premium && styles.lockCirclePremium]}>
                     {premium
-                        ? <MaterialCommunityIcons name="crown-outline" size={compact ? 16 : 26} color={C.gold} />
+                        ? <MaterialCommunityIcons name="crown-outline" size={compact ? 16 : 26} color={C.mediaGold} />
                         : <Feather name="lock" size={compact ? 14 : 24} color="#ffffff" />}
                 </View>
                 {!compact && (
@@ -108,13 +108,13 @@ export const LockedOverlay: React.FC<{
                         </Text>
                         <TouchableOpacity activeOpacity={0.88} onPress={() => onUnlock(plan)} accessibilityRole="button">
                             <LinearGradient
-                                colors={premium ? ['#f5c542', '#d97706'] : [C.accent, C.accentDeep]}
+                                colors={premium ? [C.goldDeep, C.goldEnd] : [C.accent, C.accentDeep]}
                                 start={{ x: 0, y: 0 }}
                                 end={{ x: 1, y: 1 }}
                                 style={styles.unlockButton}
                             >
-                                <Feather name="unlock" size={15} color={premium ? '#1c1917' : '#ffffff'} />
-                                <Text style={[styles.unlockText, premium && { color: '#1c1917' }]}>
+                                <Feather name="unlock" size={15} color={premium ? C.onGold : '#ffffff'} />
+                                <Text style={[styles.unlockText, premium && { color: C.onGold }]}>
                                     {premium
                                         ? en ? 'Unlock with Premium' : 'Débloquer avec Premium'
                                         : en ? 'Unlock with Standard' : 'Débloquer avec Standard'}
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
         textAlign: 'center',
     },
     lockText: {
-        color: C.soft,
+        color: '#e2e8f0',
         fontSize: 14,
         fontWeight: '500',
         textAlign: 'center',

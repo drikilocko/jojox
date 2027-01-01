@@ -1,26 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LocalizedText as Text, useLanguage } from '../../context/LanguageContext';
 import { useSocial } from '../../context/SocialContext';
 import { useVip } from '../../context/VipContext';
-import {
-    activePlan,
-    AVATAR_MAX_BYTES,
-    daysLeft,
-    SocialError,
-    updateMyProfile,
-    uploadAvatar,
-} from '../../lib/social';
-import { isValidUsername, normalizeUsername } from '../../lib/auth';
-import { PLANS, formatPlanPrice } from '../../lib/plans';
+import { activePlan, AVATAR_MAX_BYTES, SocialError, updateMyProfile, uploadAvatar } from '../../lib/social';
+import { PLANS } from '../../lib/plans';
 import { Avatar } from '../../components/social/Avatar';
 import { PostGrid } from '../../components/social/PostGrid';
 import { BlockedNotice } from '../../components/social/Banners';
+import { ProfileEditForm } from '../../components/social/ProfileEditForm';
+import { SubscriptionCard } from '../../components/social/SubscriptionCard';
 import { C, PROFILE_MAX_WIDTH } from '../../components/social/theme';
-
-const BIO_MAX = 150;
 
 /** Opens the browser file picker and resolves with the chosen image (web only). */
 const pickImageFile = (): Promise<File | null> => new Promise((resolve) => {
@@ -35,117 +26,18 @@ const pickImageFile = (): Promise<File | null> => new Promise((resolve) => {
     input.click();
 });
 
-const SubscriptionCard: React.FC = () => {
+export const MySpaceScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpenSettings }) => {
     const { language } = useLanguage();
     const en = language === 'en';
-    const { account, openPayment } = useVip();
-    const plan = activePlan(account);
-    const left = daysLeft(account?.expiresAt ?? null);
-    const expiry = account?.expiresAt
-        ? new Date(account.expiresAt).toLocaleDateString(en ? 'en-US' : 'fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
-        : null;
-
-    if (account?.isAdmin) return null;
-
-    return (
-        <LinearGradient
-            colors={plan === 'premium' ? ['rgba(245, 197, 66, 0.22)', 'rgba(30, 27, 75, 0.9)'] : ['rgba(139, 92, 246, 0.25)', 'rgba(15, 23, 42, 0.92)']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={[styles.subCard, plan === 'premium' && { borderColor: 'rgba(253, 230, 138, 0.45)' }]}
-        >
-            <View style={styles.subHead}>
-                <View style={[styles.subIcon, plan === 'premium' && { backgroundColor: 'rgba(253, 230, 138, 0.18)' }]}>
-                    {plan === 'premium'
-                        ? <MaterialCommunityIcons name="crown" size={20} color={C.gold} />
-                        : <Feather name={plan === 'standard' ? 'film' : 'lock'} size={18} color={C.lilac} />}
-                </View>
-                <View style={{ flex: 1 }}>
-                    <Text style={styles.subLabel}>{en ? 'MY SUBSCRIPTION' : 'MON ABONNEMENT'}</Text>
-                    <Text style={styles.subTitle}>
-                        {plan === 'none'
-                            ? en ? 'No active subscription' : 'Aucun abonnement actif'
-                            : `${PLANS[plan].name[language]}${en ? ' plan' : ''}`}
-                    </Text>
-                </View>
-                {plan !== 'none' && left !== null && (
-                    <View style={[styles.daysPill, left <= 3 && styles.daysPillWarn]}>
-                        <Text style={styles.daysValue}>{left}</Text>
-                        <Text style={styles.daysLabel}>{en ? (left === 1 ? 'day left' : 'days left') : (left === 1 ? 'jour' : 'jours')}</Text>
-                    </View>
-                )}
-            </View>
-
-            <Text style={styles.subText}>
-                {plan === 'none'
-                    ? en
-                        ? `Activate your account to watch the members videos. From ${formatPlanPrice(PLANS.standard, language)} / month.`
-                        : `Activez votre compte pour voir les vidéos membres. Dès ${formatPlanPrice(PLANS.standard, language)} / mois.`
-                    : expiry
-                        ? en ? `Active until ${expiry}.` : `Actif jusqu’au ${expiry}.`
-                        : ''}
-            </Text>
-
-            <View style={styles.subButtons}>
-                {plan === 'none' ? (
-                    <>
-                        <TouchableOpacity style={styles.flex} onPress={() => openPayment('standard')}>
-                            <View style={styles.subSecondary}>
-                                <Text style={styles.subSecondaryText}>Standard · {formatPlanPrice(PLANS.standard, language)}</Text>
-                            </View>
-                        </TouchableOpacity>
-                        <TouchableOpacity style={styles.flex} onPress={() => openPayment('premium')}>
-                            <LinearGradient colors={['#f5c542', '#d97706']} style={styles.subPrimary}>
-                                <Text style={[styles.subPrimaryText, { color: '#1c1917' }]}>Premium · {formatPlanPrice(PLANS.premium, language)}</Text>
-                            </LinearGradient>
-                        </TouchableOpacity>
-                    </>
-                ) : (
-                    <>
-                        <TouchableOpacity style={styles.flex} onPress={() => openPayment(plan)}>
-                            <View style={styles.subSecondary}>
-                                <Feather name="refresh-cw" size={14} color={C.text} />
-                                <Text style={styles.subSecondaryText}>{en ? 'Renew' : 'Renouveler'}</Text>
-                            </View>
-                        </TouchableOpacity>
-                        {plan === 'standard' && (
-                            <TouchableOpacity style={styles.flex} onPress={() => openPayment('premium')}>
-                                <LinearGradient colors={['#f5c542', '#d97706']} style={styles.subPrimary}>
-                                    <Feather name="zap" size={14} color="#1c1917" />
-                                    <Text style={[styles.subPrimaryText, { color: '#1c1917' }]}>{en ? 'Go Premium' : 'Passer en Premium'}</Text>
-                                </LinearGradient>
-                            </TouchableOpacity>
-                        )}
-                    </>
-                )}
-            </View>
-        </LinearGradient>
-    );
-};
-
-export const MySpaceScreen: React.FC = () => {
-    const { language, setLanguage } = useLanguage();
-    const en = language === 'en';
-    const { account, setAccount, signOut, openPayment } = useVip();
+    const { account, setAccount } = useVip();
     const { videos, savedIds, likedIds, refreshMyLists, openPost, openChat, unreadChat, toast } = useSocial();
     const [tab, setTab] = useState<'saved' | 'liked'>('saved');
     const [editing, setEditing] = useState(false);
-    const [username, setUsername] = useState(account?.username ?? '');
-    const [bio, setBio] = useState(account?.bio ?? '');
-    const [saving, setSaving] = useState(false);
-    const [formError, setFormError] = useState<string | null>(null);
     const [uploading, setUploading] = useState(false);
 
     useEffect(() => {
         void refreshMyLists();
     }, [refreshMyLists]);
-
-    useEffect(() => {
-        if (!editing) {
-            setUsername(account?.username ?? '');
-            setBio(account?.bio ?? '');
-        }
-    }, [account, editing]);
 
     const resolve = (ids: string[] | null) =>
         (ids ?? []).map((id) => videos.find((video) => video.id === id)).filter((video): video is NonNullable<typeof video> => !!video);
@@ -182,29 +74,6 @@ export const MySpaceScreen: React.FC = () => {
         }
     };
 
-    const saveProfile = async () => {
-        setFormError(null);
-        if (!isValidUsername(username)) {
-            setFormError(en
-                ? 'Username: 3 to 30 characters, lowercase letters, numbers, dots or underscores.'
-                : 'Nom d’utilisateur : 3 à 30 caractères, lettres minuscules, chiffres, points ou tirets bas.');
-            return;
-        }
-        setSaving(true);
-        try {
-            setAccount(await updateMyProfile({ username, bio: bio.trim(), avatarUrl: account.avatarUrl }));
-            setEditing(false);
-            toast(en ? 'Profile updated' : 'Profil mis à jour');
-        } catch (saveError: unknown) {
-            console.error('Unable to update the profile.', saveError);
-            setFormError(saveError instanceof SocialError && saveError.code === '23505'
-                ? en ? 'This username is already taken.' : 'Ce nom d’utilisateur est déjà pris.'
-                : en ? 'The profile could not be saved.' : 'Le profil n’a pas pu être enregistré.');
-        } finally {
-            setSaving(false);
-        }
-    };
-
     return (
         <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <View style={styles.column}>
@@ -217,6 +86,9 @@ export const MySpaceScreen: React.FC = () => {
                         {unreadChat > 0 && (
                             <View style={styles.badge}><Text style={styles.badgeText}>{unreadChat > 9 ? '9+' : unreadChat}</Text></View>
                         )}
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={onOpenSettings} style={styles.iconButton} accessibilityLabel={en ? 'Settings' : 'Paramètres'}>
+                        <Feather name="settings" size={22} color={C.text} />
                     </TouchableOpacity>
                 </View>
 
@@ -254,7 +126,7 @@ export const MySpaceScreen: React.FC = () => {
                 </View>
 
                 <View style={styles.buttons}>
-                    <TouchableOpacity style={[styles.flex, styles.secondary]} onPress={() => { setEditing((value) => !value); setFormError(null); }}>
+                    <TouchableOpacity style={[styles.flex, styles.secondary]} onPress={() => setEditing((value) => !value)}>
                         <Text style={styles.secondaryText}>{editing ? (en ? 'Cancel' : 'Annuler') : (en ? 'Edit profile' : 'Modifier le profil')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={[styles.flex, styles.secondary]} onPress={openChat}>
@@ -264,33 +136,7 @@ export const MySpaceScreen: React.FC = () => {
 
                 {editing && (
                     <View style={styles.form}>
-                        <Text style={styles.label}>{en ? 'Username' : 'Nom d’utilisateur'}</Text>
-                        <TextInput
-                            style={styles.input}
-                            value={username}
-                            onChangeText={(text) => setUsername(normalizeUsername(text))}
-                            autoCapitalize="none"
-                            autoCorrect={false}
-                            maxLength={30}
-                            placeholderTextColor={C.faint}
-                        />
-                        <Text style={styles.label}>Bio</Text>
-                        <TextInput
-                            style={[styles.input, styles.textArea]}
-                            value={bio}
-                            onChangeText={(text) => setBio(text.slice(0, BIO_MAX))}
-                            multiline
-                            maxLength={BIO_MAX}
-                            placeholder={en ? 'A few words about you' : 'Quelques mots sur vous'}
-                            placeholderTextColor={C.faint}
-                        />
-                        <Text style={styles.counter}>{bio.length}/{BIO_MAX}</Text>
-                        {formError && <Text style={styles.error}>{formError}</Text>}
-                        <TouchableOpacity onPress={() => { void saveProfile(); }} disabled={saving}>
-                            <LinearGradient colors={[C.accent, C.accentDeep]} style={styles.saveButton}>
-                                {saving ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.saveText}>{en ? 'Save' : 'Enregistrer'}</Text>}
-                            </LinearGradient>
-                        </TouchableOpacity>
+                        <ProfileEditForm onDone={() => setEditing(false)} />
                     </View>
                 )}
 
@@ -322,35 +168,6 @@ export const MySpaceScreen: React.FC = () => {
                     />
                 )}
 
-                <View style={styles.settings}>
-                    <Text style={styles.settingsTitle}>{en ? 'Settings' : 'Paramètres'}</Text>
-                    <View style={styles.settingRow}>
-                        <Feather name="globe" size={18} color={C.soft} />
-                        <Text style={styles.settingText}>{en ? 'Language' : 'Langue'}</Text>
-                        <View style={styles.segment}>
-                            {(['fr', 'en'] as const).map((code) => (
-                                <TouchableOpacity
-                                    key={code}
-                                    style={[styles.segmentItem, language === code && styles.segmentActive]}
-                                    onPress={() => setLanguage(code)}
-                                >
-                                    <Text style={[styles.segmentText, language === code && { color: '#ffffff' }]}>{code === 'fr' ? 'Français' : 'English'}</Text>
-                                </TouchableOpacity>
-                            ))}
-                        </View>
-                    </View>
-                    {!account.isAdmin && (
-                        <TouchableOpacity style={styles.settingRow} onPress={() => openPayment('custom')}>
-                            <Feather name="star" size={18} color={C.soft} />
-                            <Text style={styles.settingText}>{en ? 'Custom request' : 'Demande sur mesure'}</Text>
-                            <Feather name="chevron-right" size={18} color={C.faint} />
-                        </TouchableOpacity>
-                    )}
-                    <TouchableOpacity style={styles.settingRow} onPress={() => { void signOut(); }}>
-                        <Feather name="log-out" size={18} color={C.danger} />
-                        <Text style={[styles.settingText, { color: C.danger }]}>{en ? 'Sign out' : 'Se déconnecter'}</Text>
-                    </TouchableOpacity>
-                </View>
             </View>
         </ScrollView>
     );
@@ -390,43 +207,6 @@ const styles = StyleSheet.create({
         marginHorizontal: 16, marginBottom: 14, padding: 14, gap: 6, borderRadius: 14,
         backgroundColor: C.surface, borderWidth: 1, borderColor: C.border,
     },
-    label: { color: C.muted, fontSize: 13, fontWeight: '600', marginTop: 4 },
-    input: {
-        color: C.text, fontSize: 16, fontFamily: 'Montserrat_400Regular', borderWidth: 1, borderColor: C.border,
-        borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, backgroundColor: C.bg,
-    },
-    textArea: { minHeight: 80, textAlignVertical: 'top' },
-    counter: { color: C.faint, fontSize: 12, textAlign: 'right' },
-    error: { color: C.danger, fontSize: 13 },
-    saveButton: { alignItems: 'center', justifyContent: 'center', height: 44, borderRadius: 10, marginTop: 6 },
-    saveText: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
-    subCard: { borderRadius: 16, padding: 14, gap: 10, borderWidth: 1, borderColor: 'rgba(167, 139, 250, 0.35)' },
-    subHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    subIcon: {
-        width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: 'rgba(139, 92, 246, 0.2)',
-    },
-    subLabel: { color: C.violet, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
-    subTitle: { color: C.text, fontSize: 17, fontWeight: '800' },
-    daysPill: {
-        alignItems: 'center', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
-        backgroundColor: 'rgba(52, 211, 153, 0.14)', borderWidth: 1, borderColor: 'rgba(52, 211, 153, 0.4)',
-    },
-    daysPillWarn: { backgroundColor: 'rgba(248, 113, 113, 0.14)', borderColor: 'rgba(248, 113, 113, 0.45)' },
-    daysValue: { color: C.text, fontSize: 18, fontWeight: '900' },
-    daysLabel: { color: C.soft, fontSize: 10, fontWeight: '600' },
-    subText: { color: C.soft, fontSize: 13, lineHeight: 19 },
-    subButtons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-    subPrimary: {
-        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 40,
-        paddingHorizontal: 10, borderRadius: 10,
-    },
-    subPrimaryText: { color: '#ffffff', fontSize: 13, fontWeight: '800' },
-    subSecondary: {
-        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 40,
-        paddingHorizontal: 10, borderRadius: 10, backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    },
-    subSecondaryText: { color: C.text, fontSize: 13, fontWeight: '700' },
     tabs: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border },
     tab: {
         flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11,
@@ -434,12 +214,4 @@ const styles = StyleSheet.create({
     },
     tabActive: { borderBottomColor: C.text },
     tabText: { color: C.faint, fontSize: 13, fontWeight: '700' },
-    settings: { marginTop: 24, marginHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border, paddingTop: 12 },
-    settingsTitle: { color: C.muted, fontSize: 12, fontWeight: '800', letterSpacing: 1, marginBottom: 4 },
-    settingRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13 },
-    settingText: { flex: 1, color: C.text, fontSize: 15, fontWeight: '600' },
-    segment: { flexDirection: 'row', backgroundColor: C.raised, borderRadius: 10, padding: 3 },
-    segmentItem: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-    segmentActive: { backgroundColor: C.accent },
-    segmentText: { color: C.muted, fontSize: 13, fontWeight: '700' },
 });

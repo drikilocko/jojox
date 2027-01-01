@@ -29,14 +29,14 @@ export const StoriesRow: React.FC = () => {
                         {story.mediaType === 'photo' && story.url ? (
                             <Image source={{ uri: story.url }} style={styles.image} />
                         ) : (
-                            <LinearGradient colors={['#4c1d95', '#1e1b4b']} style={[styles.image, styles.placeholder]}>
+                            <LinearGradient colors={[C.mediaFrom, C.mediaTo]} style={[styles.image, styles.placeholder]}>
                                 <Feather name={story.mediaType === 'video' ? 'play' : 'image'} size={22} color="#ffffff" />
                             </LinearGradient>
                         )}
                         {story.locked && (
                             <View style={styles.lockBadge}>
                                 {story.visibility === 'premium'
-                                    ? <MaterialCommunityIcons name="crown" size={11} color={C.gold} />
+                                    ? <MaterialCommunityIcons name="crown" size={11} color={C.mediaGold} />
                                     : <Feather name="lock" size={10} color="#ffffff" />}
                             </View>
                         )}
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
         borderRadius: 11,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: '#1e1b4b',
+        backgroundColor: C.mediaTo,
         borderWidth: 2,
         borderColor: C.bg,
     },

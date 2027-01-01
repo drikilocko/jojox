@@ -63,6 +63,21 @@ const demoPlan = (): Account['plan'] => {
 
 let account: Account | null = null;
 const getAccount = (): Account => {
+    // On /admin the demo visitor is Jojo, and stays so when "viewing as a member".
+    if (!account && typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+        account = {
+            id: 'demo-admin',
+            email: 'jojo@gmail.com',
+            username: 'jojo',
+            bio: '',
+            avatarUrl: null,
+            role: 'admin',
+            isAdmin: true,
+            isBlocked: false,
+            plan: 'premium',
+            expiresAt: null,
+        };
+    }
     if (!account) {
         const planValue = demoPlan();
         account = {

@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { LocalizedText as Text } from '../../context/LanguageContext';
+import { C, A } from '../social/theme';
 
 export type PaymentStep = 1 | 2 | 3;
 
@@ -69,47 +70,47 @@ const styles = StyleSheet.create({
         marginHorizontal: 20,
         height: 2,
         borderRadius: 1,
-        backgroundColor: 'rgba(148, 163, 184, 0.25)',
+        backgroundColor: A('line', 25),
     },
     lineDone: {
-        backgroundColor: '#fbbf24',
+        backgroundColor: C.amber,
     },
     circle: {
         width: 30,
         height: 30,
         borderRadius: 15,
         borderWidth: 1.5,
-        borderColor: 'rgba(148, 163, 184, 0.4)',
-        backgroundColor: '#0f172a',
+        borderColor: A('line', 40),
+        backgroundColor: C.panel,
         alignItems: 'center',
         justifyContent: 'center',
     },
     circleActive: {
-        borderColor: '#fbbf24',
-        backgroundColor: 'rgba(251, 191, 36, 0.18)',
+        borderColor: C.amber,
+        backgroundColor: A('amber', 18),
     },
     circleDone: {
-        borderColor: '#fbbf24',
-        backgroundColor: '#fbbf24',
+        borderColor: C.amber,
+        backgroundColor: C.amber,
     },
     number: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 13,
         fontWeight: '800',
     },
     numberActive: {
-        color: '#fde68a',
+        color: C.gold,
     },
     label: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 12,
         fontWeight: '600',
     },
     labelDone: {
-        color: '#e2e8f0',
+        color: C.soft,
     },
     labelActive: {
-        color: '#fde68a',
+        color: C.gold,
         fontWeight: '800',
     },
 });

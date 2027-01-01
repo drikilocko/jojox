@@ -27,7 +27,7 @@ import {
 } from '../../lib/chat';
 import { SocialError } from '../../lib/social';
 import { CreatorAvatar } from '../../components/social/Avatar';
-import { C } from '../../components/social/theme';
+import { A, C } from '../../components/social/theme';
 
 const timeOf = (iso: string, language: 'fr' | 'en') =>
     new Date(iso).toLocaleTimeString(language === 'en' ? 'en-US' : 'fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -271,9 +271,9 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         gap: 6,
         paddingVertical: 7,
-        backgroundColor: 'rgba(253, 230, 138, 0.08)',
+        backgroundColor: A('gold', 8),
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: 'rgba(253, 230, 138, 0.2)',
+        borderBottomColor: A('gold', 20),
     },
     ephemeralText: {
         color: C.gold,

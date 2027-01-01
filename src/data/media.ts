@@ -1,6 +1,11 @@
-// Arrière-plans configurés depuis le dossier video/
-export const GATE_BG_IMAGE = require('../../video/jojo/access-code-background.jpg');
+// Site images live in Supabase Storage (public bucket `site-media`), not in the
+// repository. To change one, upload a new file to the same path in Supabase.
+const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://vonmgzhzokkvppxhsncj.supabase.co').replace(/\/$/, '');
 
-export const PAYMENT_BG_IMAGE = require('../../video/jojo/Body.jpg');
+const siteMedia = (path: string) => ({ uri: `${SUPABASE_URL}/storage/v1/object/public/site-media/${path}` });
 
-export const VIDEO_BG_IMAGE = require('../../video/jojo/download (38).jpg');
+export const GATE_BG_IMAGE = siteMedia('backgrounds/gate.jpg');
+
+export const PAYMENT_BG_IMAGE = siteMedia('backgrounds/payment.jpg');
+
+export const VIDEO_BG_IMAGE = siteMedia('backgrounds/video.jpg');

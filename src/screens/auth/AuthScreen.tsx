@@ -27,7 +27,10 @@ import {
     signInWithEmail,
     signUpWithEmail,
 } from '../../lib/auth';
-import { C } from '../../components/social/theme';
+import { A, C } from '../../components/social/theme';
+import { AccessDenied } from '../../components/AccessDenied';
+import { ageOn, denyAge, isAgeDenied, isoBirthdate, MIN_AGE } from '../../lib/age';
+import { Birthdate, BirthdateField, EMPTY_BIRTHDATE } from './BirthdateField';
 
 export const Field: React.FC<TextInputProps & { icon: React.ComponentProps<typeof Feather>['name']; secure?: boolean }> = ({
     icon, secure, style, ...props
@@ -52,7 +55,7 @@ export const Field: React.FC<TextInputProps & { icon: React.ComponentProps<typeo
 };
 
 export const AuthFrame: React.FC<{ children: React.ReactNode; onBack?: () => void }> = ({ children, onBack }) => (
-    <LinearGradient colors={['#1e1b4b', C.bg, C.bg]} locations={[0, 0.45, 1]} style={styles.page}>
+    <LinearGradient colors={[C.deep, C.bg, C.bg]} locations={[0, 0.45, 1]} style={styles.page}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
             <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
                 {onBack && (
@@ -72,7 +75,7 @@ export const AuthFrame: React.FC<{ children: React.ReactNode; onBack?: () => voi
 export const PrimaryButton: React.FC<{ label: string; onPress: () => void; busy?: boolean }> = ({ label, onPress, busy }) => (
     <TouchableOpacity onPress={onPress} disabled={busy} activeOpacity={0.88} accessibilityRole="button">
         <LinearGradient colors={[C.accent, C.accentDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.primary}>
-            {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.primaryText}>{label}</Text>}
+            {busy ? <ActivityIndicator color={C.onAccent} /> : <Text style={styles.primaryText}>{label}</Text>}
         </LinearGradient>
     </TouchableOpacity>
 );
@@ -90,6 +93,9 @@ export const AuthScreen: React.FC = () => {
     const [error, setError] = useState<string | null>(null);
     const [info, setInfo] = useState<string | null>(null);
     const [canResend, setCanResend] = useState(false);
+    const [birthdate, setBirthdate] = useState<Birthdate>(EMPTY_BIRTHDATE);
+    const [adult, setAdult] = useState(false);
+    const [ageDenied, setAgeDenied] = useState(isAgeDenied);
 
     const switchMode = (next: typeof mode) => {
         setError(null);
@@ -124,7 +130,16 @@ export const AuthScreen: React.FC = () => {
                 ? `The password needs at least ${MIN_PASSWORD_LENGTH} characters.`
                 : `Le mot de passe doit contenir au moins ${MIN_PASSWORD_LENGTH} caractères.`);
         }
-        const result = await signUpWithEmail({ email, password, username });
+        const born = isoBirthdate(birthdate.day, birthdate.month, birthdate.year);
+        if (!born) throw new Error(en ? 'Enter your date of birth.' : 'Indiquez votre date de naissance.');
+        if (ageOn(born) < MIN_AGE) {
+            // No second try with another date, and no account is requested.
+            denyAge(false);
+            setAgeDenied(true);
+            return;
+        }
+        if (!adult) throw new Error(en ? 'Confirm that you are 18 or older.' : 'Certifiez avoir 18 ans ou plus.');
+        const result = await signUpWithEmail({ email, password, username, birthdate: born });
         if (demo) {
             demoSignIn();
             return;
@@ -209,6 +224,7 @@ export const AuthScreen: React.FC = () => {
     }
 
     const signup = mode === 'signup';
+    if (signup && ageDenied) return <AccessDenied onHome={() => navigateTo('gate')} />;
     return (
         <AuthFrame onBack={() => navigateTo('gate')}>
             <Text style={styles.title}>{signup ? (en ? 'Create your account' : 'Créez votre compte') : (en ? 'Welcome back' : 'Bon retour')}</Text>
@@ -247,6 +263,22 @@ export const AuthScreen: React.FC = () => {
                         : `Au moins ${MIN_PASSWORD_LENGTH} caractères. Nom d’utilisateur : minuscules, chiffres, . et _`}
                 </Text>
             )}
+            {signup && (
+                <>
+                    <BirthdateField value={birthdate} onChange={setBirthdate} />
+                    <TouchableOpacity
+                        style={styles.check}
+                        onPress={() => setAdult((value) => !value)}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: adult }}
+                    >
+                        <View style={[styles.checkBox, adult && styles.checkBoxOn]}>
+                            {adult && <Feather name="check" size={15} color={C.onAccent} />}
+                        </View>
+                        <Text style={styles.checkText}>{en ? 'I confirm I am 18 or older' : 'Je certifie avoir 18 ans ou plus'}</Text>
+                    </TouchableOpacity>
+                </>
+            )}
             {!signup && (
                 <TouchableOpacity onPress={() => switchMode('forgot')} style={styles.forgot}>
                     <Text style={styles.linkSmall}>{en ? 'Forgot password?' : 'Mot de passe oublié ?'}</Text>
@@ -281,7 +313,7 @@ const styles = StyleSheet.create({
     back: { position: 'absolute', top: 14, left: 14, padding: 6, zIndex: 2 },
     card: {
         width: '100%', maxWidth: 400, alignSelf: 'center', gap: 12, padding: 24, borderRadius: 22,
-        backgroundColor: 'rgba(13, 17, 27, 0.88)', borderWidth: 1, borderColor: C.border,
+        backgroundColor: A('surface', 88), borderWidth: 1, borderColor: C.border,
     },
     brand: { color: C.text, fontSize: 40, fontWeight: '900', textAlign: 'center', letterSpacing: -1, marginBottom: 4 },
     title: { color: C.text, fontSize: 21, fontWeight: '800', textAlign: 'center' },
@@ -295,14 +327,21 @@ const styles = StyleSheet.create({
     forgot: { alignSelf: 'flex-end' },
     linkSmall: { color: C.violet, fontSize: 13, fontWeight: '700' },
     primary: { height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
-    primaryText: { color: '#ffffff', fontSize: 16, fontWeight: '800' },
+    primaryText: { color: C.onAccent, fontSize: 16, fontWeight: '800' },
     info: { color: C.success, fontSize: 13, lineHeight: 19 },
     errorPlain: { color: C.danger, fontSize: 13, lineHeight: 19 },
     errorBox: {
         flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 10,
-        backgroundColor: 'rgba(127, 29, 29, 0.3)', borderWidth: 1, borderColor: 'rgba(248, 113, 113, 0.4)',
+        backgroundColor: A('dangerBg', 30), borderWidth: 1, borderColor: A('danger', 40),
     },
-    errorText: { flex: 1, color: '#fecaca', fontSize: 13 },
+    errorText: { flex: 1, color: C.dangerText, fontSize: 13 },
+    check: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+    checkBox: {
+        width: 24, height: 24, borderRadius: 7, alignItems: 'center', justifyContent: 'center',
+        borderWidth: 2, borderColor: C.borderStrong,
+    },
+    checkBoxOn: { backgroundColor: C.accent, borderColor: C.accent },
+    checkText: { flex: 1, color: C.soft, fontSize: 14 },
     divider: { height: StyleSheet.hairlineWidth, backgroundColor: C.border, marginVertical: 6 },
     switchRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
     switchText: { color: C.muted, fontSize: 14 },
@@ -310,6 +349,6 @@ const styles = StyleSheet.create({
     linkRow: { alignItems: 'center', paddingVertical: 6 },
     inboxIcon: {
         alignSelf: 'center', width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: 'rgba(139, 92, 246, 0.15)', borderWidth: 1, borderColor: 'rgba(196, 181, 253, 0.35)',
+        backgroundColor: A('accent', 15), borderWidth: 1, borderColor: A('lilac', 35),
     },
 });

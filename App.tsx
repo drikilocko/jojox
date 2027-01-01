@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, SafeAreaView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import {
@@ -21,6 +21,12 @@ import {
 } from '@expo-google-fonts/montserrat/900Black';
 import { VipProvider, useVip } from './src/context/VipContext';
 import { SocialProvider } from './src/context/SocialContext';
+import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+import { Onboarding } from './src/components/onboarding/Onboarding';
+import { AccessDenied } from './src/components/AccessDenied';
+import { C } from './src/components/social/theme';
+import { isSiteDenied } from './src/lib/age';
+import { demoParam } from './src/lib/demo';
 import { GateScreen } from './src/screens/GateScreen';
 import { QuickPaymentScreen } from './src/screens/QuickPaymentScreen';
 import { VideoAdminScreen } from './src/screens/VideoAdminScreen';
@@ -40,7 +46,7 @@ const Splash: React.FC = () => (
         <View style={styles.loadingMark}>
             <Text style={styles.loadingMarkText}>J</Text>
         </View>
-        <ActivityIndicator size="small" color="#c4b5fd" />
+        <ActivityIndicator size="small" color={C.lilac} />
     </View>
 );
 
@@ -81,6 +87,33 @@ const MainNavigator: React.FC = () => {
     return <View style={styles.appWrapper}>{renderScreen()}</View>;
 };
 
+/** Theme, data and screens. The admin space keeps its own look and is not age-gated. */
+const ThemedApp: React.FC = () => {
+    const { activeScreen } = useVip();
+    const admin = activeScreen === 'admin';
+    return (
+        <ThemeProvider forceDefault={admin}>
+            <SocialProvider>
+                <AppFrame admin={admin} />
+            </SocialProvider>
+        </ThemeProvider>
+    );
+};
+
+const AppFrame: React.FC<{ admin: boolean }> = ({ admin }) => {
+    const { dark, colors } = useTheme();
+    // ?demo=fr&screen=age-denied previews the refusal.
+    const [denied, setDenied] = useState(() => demoParam('screen') === 'age-denied' || isSiteDenied());
+    const blocked = denied && !admin;
+    return (
+        <SafeAreaView style={styles.safeArea}>
+            <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} backgroundColor={colors.bg} />
+            {blocked ? <AccessDenied /> : <MainNavigator />}
+            {!blocked && <Onboarding languageOnly={admin} onDenied={() => setDenied(true)} />}
+        </SafeAreaView>
+    );
+};
+
 export default function App() {
     const [fontsLoaded, fontError] = useFonts({
         Montserrat_400Regular,
@@ -110,12 +143,7 @@ export default function App() {
     return (
         <LanguageProvider>
             <VipProvider>
-                <SocialProvider>
-                    <SafeAreaView style={styles.safeArea}>
-                        <StatusBar barStyle="light-content" backgroundColor="#07090f" />
-                        <MainNavigator />
-                    </SafeAreaView>
-                </SocialProvider>
+                <ThemedApp />
             </VipProvider>
         </LanguageProvider>
     );
@@ -128,7 +156,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 14,
-        backgroundColor: '#07090f',
+        backgroundColor: C.bg,
     },
     loadingMark: {
         width: 58,
@@ -136,22 +164,22 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         borderRadius: 19,
-        backgroundColor: '#211b3c',
+        backgroundColor: C.deep,
         borderWidth: 1,
-        borderColor: 'rgba(196, 181, 253, 0.3)',
+        borderColor: C.borderStrong,
     },
     loadingMarkText: {
-        color: '#c4b5fd',
+        color: C.lilac,
         fontSize: 30,
         fontWeight: '800',
     },
     loadingText: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 14,
         fontWeight: '600',
     },
     errorTitle: {
-        color: '#ffffff',
+        color: C.strong,
         fontSize: 17,
         fontWeight: '700',
         textAlign: 'center',
@@ -160,7 +188,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 22,
         paddingVertical: 12,
         borderRadius: 12,
-        backgroundColor: '#6d28d9',
+        backgroundColor: C.accentDeep,
     },
     retryText: {
         color: '#ffffff',
@@ -169,7 +197,7 @@ const styles = StyleSheet.create({
     },
     safeArea: {
         flex: 1,
-        backgroundColor: '#07090f',
+        backgroundColor: C.bg,
     },
     appWrapper: {
         flex: 1,

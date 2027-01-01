@@ -14,7 +14,7 @@ const IMAGE_STORY_MS = 5000;
 
 export const StoryViewer: React.FC<{ startIndex: number; onClose: () => void }> = ({ startIndex, onClose }) => {
     const { stories, markStorySeen, creator, openChat } = useSocial();
-    const { openPayment, status } = useVip();
+    const { openPayment, status, account } = useVip();
     const { language } = useLanguage();
     const en = language === 'en';
     const [index, setIndex] = useState(Math.min(startIndex, Math.max(stories.length - 1, 0)));
@@ -130,7 +130,7 @@ export const StoryViewer: React.FC<{ startIndex: number; onClose: () => void }> 
                         </View>
                     </View>
 
-                    {!story.locked && (
+                    {!story.locked && !account?.isAdmin && (
                         <View style={styles.bottom}>
                             <TouchableOpacity
                                 style={styles.replyBox}

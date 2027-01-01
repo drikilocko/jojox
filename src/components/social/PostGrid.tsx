@@ -43,14 +43,14 @@ export const PostGrid: React.FC<PostGridProps> = ({ videos, onOpen, emptyText })
                                 blurRadius={video.locked ? 14 : 0}
                             />
                         ) : (
-                            <LinearGradient colors={['#2e1065', '#111827']} style={StyleSheet.absoluteFill} />
+                            <LinearGradient colors={[C.media3, '#111827']} style={StyleSheet.absoluteFill} />
                         )}
                         {video.locked && <View style={[StyleSheet.absoluteFill, styles.lockShade]} />}
                         <View style={styles.topRight}>
                             {video.pinned && <MaterialCommunityIcons name="pin" size={15} color="#ffffff" style={styles.shadow} />}
                             {video.locked ? (
                                 video.visibility === 'premium'
-                                    ? <MaterialCommunityIcons name="crown" size={16} color={C.gold} style={styles.shadow} />
+                                    ? <MaterialCommunityIcons name="crown" size={16} color={C.mediaGold} style={styles.shadow} />
                                     : <Feather name="lock" size={14} color="#ffffff" style={styles.shadow} />
                             ) : (
                                 <Feather name={video.mediaType === 'photo' ? 'image' : 'play'} size={14} color="#ffffff" style={styles.shadow} />

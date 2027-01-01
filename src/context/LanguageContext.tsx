@@ -9,7 +9,6 @@ import {
     TextStyle,
     ActivityIndicator,
     Modal,
-    TouchableOpacity,
     View,
 } from 'react-native';
 import { demoLanguage } from '../lib/demo';
@@ -476,6 +475,9 @@ const englishTranslations: Record<string, string> = {
 interface LanguageContextValue {
     language: Language;
     setLanguage: (language: Language) => void;
+    /** First visit: no language chosen yet. */
+    languagePending: boolean;
+    languageReady: boolean;
 }
 
 const LanguageContext = createContext<LanguageContextValue | undefined>(undefined);
@@ -521,41 +523,17 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         });
     };
 
-    const value = useMemo(() => ({ language, setLanguage }), [language]);
+    const value = useMemo(
+        () => ({ language, setLanguage, languagePending: showLanguagePrompt, languageReady }),
+        [language, showLanguagePrompt, languageReady],
+    );
     return (
         <LanguageContext.Provider value={value}>
             {children}
-            <Modal
-                visible={!languageReady || showLanguagePrompt}
-                transparent
-                animationType="fade"
-                onRequestClose={() => undefined}
-            >
+            {/* The first-visit questions themselves are in components/onboarding. */}
+            <Modal visible={!languageReady} transparent animationType="fade" onRequestClose={() => undefined}>
                 <View style={languagePromptStyles.overlay}>
-                    <View style={languagePromptStyles.card}>
-                        {!languageReady ? (
-                            <ActivityIndicator size="large" color="#a78bfa" />
-                        ) : (
-                            <>
-                                <NativeText style={languagePromptStyles.title}>Choose your language</NativeText>
-                                <NativeText style={languagePromptStyles.subtitle}>Choisissez votre langue</NativeText>
-                                <TouchableOpacity
-                                    accessibilityRole="button"
-                                    style={languagePromptStyles.languageButton}
-                                    onPress={() => setLanguage('en')}
-                                >
-                                    <NativeText style={languagePromptStyles.languageButtonText}>English</NativeText>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    accessibilityRole="button"
-                                    style={[languagePromptStyles.languageButton, languagePromptStyles.secondaryButton]}
-                                    onPress={() => setLanguage('fr')}
-                                >
-                                    <NativeText style={languagePromptStyles.languageButtonText}>Français</NativeText>
-                                </TouchableOpacity>
-                            </>
-                        )}
-                    </View>
+                    <ActivityIndicator size="large" color="#a78bfa" />
                 </View>
             </Modal>
         </LanguageContext.Provider>
@@ -569,44 +547,6 @@ const languagePromptStyles = StyleSheet.create({
         alignItems: 'center',
         backgroundColor: 'rgba(2, 6, 23, 0.88)',
         padding: 24,
-    },
-    card: {
-        width: '100%',
-        maxWidth: 380,
-        alignItems: 'center',
-        backgroundColor: '#111827',
-        borderColor: 'rgba(167, 139, 250, 0.45)',
-        borderWidth: 1,
-        borderRadius: 20,
-        padding: 28,
-    },
-    title: {
-        color: '#ffffff',
-        fontSize: 22,
-        fontWeight: '700',
-        textAlign: 'center',
-    },
-    subtitle: {
-        color: '#cbd5e1',
-        fontSize: 16,
-        marginTop: 6,
-        marginBottom: 22,
-    },
-    languageButton: {
-        width: '100%',
-        alignItems: 'center',
-        backgroundColor: '#6366f1',
-        borderRadius: 12,
-        paddingVertical: 14,
-        marginTop: 10,
-    },
-    secondaryButton: {
-        backgroundColor: '#334155',
-    },
-    languageButtonText: {
-        color: '#ffffff',
-        fontSize: 16,
-        fontWeight: '700',
     },
 });
 

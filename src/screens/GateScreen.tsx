@@ -21,6 +21,7 @@ import { GATE_BG_IMAGE } from '../data/media';
 import { PlanTeaser } from '../components/home/PlanTeaser';
 import { PostGrid } from '../components/social/PostGrid';
 import { CreatorAvatar } from '../components/social/Avatar';
+import { C, A } from '../components/social/theme';
 
 // The native driver is not available on web: Animated falls back to JS there.
 const USE_NATIVE_DRIVER = Platform.OS !== 'web';
@@ -107,7 +108,7 @@ export const GateScreen: React.FC = () => {
                     />
                     {isWide && (
                         <LinearGradient
-                            colors={['rgba(7, 9, 15, 0.92)', 'rgba(7, 9, 15, 0.55)', 'transparent']}
+                            colors={[A('scrim', 92), A('scrim', 55), 'transparent']}
                             locations={[0, 0.5, 1]}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 0 }}
@@ -118,10 +119,10 @@ export const GateScreen: React.FC = () => {
                     <LinearGradient
                         colors={[
                             'transparent',
-                            isWide ? 'rgba(7, 9, 15, 0.35)' : 'rgba(7, 9, 15, 0.6)',
-                            'rgba(7, 9, 15, 0.85)',
-                            'rgba(7, 9, 15, 0.96)',
-                            '#07090f',
+                            isWide ? A('scrim', 35) : A('scrim', 60),
+                            A('scrim', 85),
+                            A('scrim', 96),
+                            C.scrim,
                         ]}
                         locations={[0, 0.3, 0.55, 0.8, 1]}
                         style={[styles.bottomShadowGradient, { height: heroMinHeight * (isWide ? 0.6 : 1) }]}
@@ -131,7 +132,7 @@ export const GateScreen: React.FC = () => {
                     <View style={[styles.heroInner, isWide && styles.heroInnerWide]}>
                         <Animated.View style={[styles.heroHeader, isWide && styles.alignStart, entranceStyle(0)]}>
                             <View style={styles.brandBadge}>
-                                <Feather name="shield" size={14} color="#a78bfa" />
+                                <Feather name="shield" size={14} color={C.mediaViolet} />
                                 <Text style={styles.brandBadgeText}>{en ? 'EXCLUSIVE PRIVATE SPACE' : 'ESPACE PRIVÉ EXCLUSIF'}</Text>
                             </View>
                         </Animated.View>
@@ -147,7 +148,7 @@ export const GateScreen: React.FC = () => {
                                     <View>
                                         <View style={styles.creatorNameRow}>
                                             <Text style={styles.creatorName}>{creator.username}</Text>
-                                            <MaterialCommunityIcons name="star-four-points" size={12} color="#fde68a" />
+                                            <MaterialCommunityIcons name="star-four-points" size={12} color={C.mediaGold} />
                                         </View>
                                         <Text style={styles.creatorMeta}>
                                             {videos.length > 0
@@ -175,7 +176,7 @@ export const GateScreen: React.FC = () => {
                                     <Animated.View pointerEvents="none" style={[styles.ctaGlow, { opacity: ctaGlowOpacity }]} />
                                     <TouchableOpacity activeOpacity={0.85} onPress={() => openAuth('signup')} accessibilityRole="button">
                                         <LinearGradient
-                                            colors={['#8b5cf6', '#6d28d9']}
+                                            colors={[C.accent, C.accentDeep]}
                                             start={{ x: 0, y: 0 }}
                                             end={{ x: 1, y: 1 }}
                                             style={styles.ctaButton}
@@ -209,7 +210,7 @@ export const GateScreen: React.FC = () => {
                             <Animated.View style={[styles.benefitsRow, isWide && styles.alignStart, entranceStyle(2)]}>
                                 {benefits.map((benefit) => (
                                     <View key={benefit.icon} style={styles.benefitChip}>
-                                        <Feather name={benefit.icon} size={13} color="#c4b5fd" />
+                                        <Feather name={benefit.icon} size={13} color={C.mediaAccent} />
                                         <Text style={styles.benefitText}>{benefit.label}</Text>
                                     </View>
                                 ))}
@@ -233,7 +234,7 @@ export const GateScreen: React.FC = () => {
                                 <PostGrid videos={preview} onOpen={(index) => openPost(preview.map((video) => video.id), index)} />
                             </View>
                             <TouchableOpacity style={styles.previewMore} onPress={() => openAuth('signup')}>
-                                <Feather name="play-circle" size={16} color="#c4b5fd" />
+                                <Feather name="play-circle" size={16} color={C.lilac} />
                                 <Text style={styles.previewMoreText}>{en ? 'Sign up to see everything' : 'Inscrivez-vous pour tout voir'}</Text>
                             </TouchableOpacity>
                         </View>
@@ -243,7 +244,7 @@ export const GateScreen: React.FC = () => {
 
                     <View style={styles.badgesRow}>
                         <View style={styles.badgeItem}>
-                            <Feather name="lock" size={12} color="#10b981" />
+                            <Feather name="lock" size={12} color={C.green} />
                             <Text style={styles.badgeLabel}>{en ? 'Secure payment' : 'Paiement sécurisé'}</Text>
                         </View>
                         <View style={styles.badgeItem}>
@@ -251,7 +252,7 @@ export const GateScreen: React.FC = () => {
                             <Text style={styles.badgeLabel}>Mobile Money</Text>
                         </View>
                         <View style={styles.badgeItem}>
-                            <Feather name="zap" size={12} color="#a78bfa" />
+                            <Feather name="zap" size={12} color={C.violet} />
                             <Text style={styles.badgeLabel}>{en ? 'Instant activation' : 'Activation immédiate'}</Text>
                         </View>
                     </View>
@@ -264,7 +265,7 @@ export const GateScreen: React.FC = () => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#07090f',
+        backgroundColor: C.bg,
     },
     contentWrapper: {
         flex: 1,
@@ -275,7 +276,7 @@ const styles = StyleSheet.create({
     },
     hero: {
         width: '100%',
-        backgroundColor: '#07090f',
+        backgroundColor: C.scrim,
         overflow: 'hidden',
     },
     heroImage: {
@@ -323,7 +324,7 @@ const styles = StyleSheet.create({
         gap: 6,
         backgroundColor: 'rgba(15, 23, 42, 0.75)',
         borderWidth: 1,
-        borderColor: 'rgba(167, 139, 250, 0.3)',
+        borderColor: A('violet', 30),
         paddingHorizontal: 14,
         paddingVertical: 7,
         borderRadius: 20,
@@ -356,7 +357,7 @@ const styles = StyleSheet.create({
         lineHeight: 62,
     },
     headlineAccent: {
-        color: '#c4b5fd',
+        color: C.mediaAccent,
     },
     subtitle: {
         color: '#cbd5e1',
@@ -382,7 +383,7 @@ const styles = StyleSheet.create({
         right: -6,
         bottom: -6,
         borderRadius: 24,
-        backgroundColor: 'rgba(139, 92, 246, 0.45)',
+        backgroundColor: A('accent', 45),
     },
     ctaButton: {
         flexDirection: 'row',
@@ -391,8 +392,8 @@ const styles = StyleSheet.create({
         paddingVertical: 15,
         paddingHorizontal: 14,
         borderWidth: 1,
-        borderColor: 'rgba(221, 214, 254, 0.45)',
-        shadowColor: '#8b5cf6',
+        borderColor: A('pale2', 45),
+        shadowColor: A('accent', 60),
         shadowOpacity: 0.6,
         shadowRadius: 18,
         shadowOffset: { width: 0, height: 8 },
@@ -416,7 +417,7 @@ const styles = StyleSheet.create({
         fontWeight: '800',
     },
     ctaSubtitle: {
-        color: '#ede9fe',
+        color: C.pale,
         fontSize: 11,
         marginTop: 3,
         opacity: 0.85,
@@ -438,14 +439,14 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         gap: 8,
         borderWidth: 1,
-        borderColor: 'rgba(196, 181, 253, 0.45)',
+        borderColor: A('lilac', 45),
         borderRadius: 12,
         paddingVertical: 12,
         paddingHorizontal: 12,
-        backgroundColor: 'rgba(15, 23, 42, 0.7)',
+        backgroundColor: A('panel', 70),
     },
     freePreviewText: {
-        color: '#ddd6fe',
+        color: C.paleText2,
         fontSize: 13,
         fontWeight: '700',
     },
@@ -477,8 +478,8 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
-        backgroundColor: 'rgba(139, 92, 246, 0.12)',
-        borderColor: 'rgba(167, 139, 250, 0.3)',
+        backgroundColor: A('accent', 12),
+        borderColor: A('violet', 30),
         borderWidth: 1,
         borderRadius: 999,
         paddingHorizontal: 11,
@@ -511,7 +512,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 4,
     },
     errorText: {
-        color: '#f87171',
+        color: C.danger,
         fontSize: 12,
         fontWeight: '500',
         flex: 1,
@@ -534,7 +535,7 @@ const styles = StyleSheet.create({
         borderRadius: 4,
     },
     badgeLabel: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 11,
         fontWeight: '600',
     },
@@ -569,12 +570,12 @@ const styles = StyleSheet.create({
         gap: 12,
     },
     previewTitle: {
-        color: '#ffffff',
+        color: C.strong,
         fontSize: 22,
         fontWeight: '800',
     },
     previewSub: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 13,
         marginTop: 2,
     },
@@ -590,11 +591,11 @@ const styles = StyleSheet.create({
         paddingVertical: 13,
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: 'rgba(196, 181, 253, 0.45)',
-        backgroundColor: 'rgba(15, 23, 42, 0.7)',
+        borderColor: A('lilac', 45),
+        backgroundColor: A('panel', 70),
     },
     previewMoreText: {
-        color: '#ddd6fe',
+        color: C.paleText2,
         fontSize: 14,
         fontWeight: '700',
     },

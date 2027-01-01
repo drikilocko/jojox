@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet } from 'react-native';
+import { C } from './social/theme';
 
 interface TopProgressBarProps {
     /** While true the bar creeps toward 90 %; when it turns false it fills to 100 % and fades out. */
@@ -8,7 +9,7 @@ interface TopProgressBarProps {
     height?: number;
 }
 
-export const TopProgressBar: React.FC<TopProgressBarProps> = ({ active, color = '#a78bfa', height = 2 }) => {
+export const TopProgressBar: React.FC<TopProgressBarProps> = ({ active, color = C.violet, height = 2 }) => {
     const progress = useRef(new Animated.Value(0)).current;
     const opacity = useRef(new Animated.Value(0)).current;
     const [visible, setVisible] = useState(false);

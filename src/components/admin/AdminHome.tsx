@@ -1,8 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import type { AdminAccount, AdminApi, AdminPost, AdminStory } from '../../lib/adminSocial';
 import { errorText } from '../../lib/adminSocial';
+import { useSocial } from '../../context/SocialContext';
+import { useVip } from '../../context/VipContext';
+import { demoParam } from '../../lib/demo';
+import { stableUrl } from '../../lib/stableUrl';
+import { FeedScreen } from '../../screens/social/FeedScreen';
+import { ReelsScreen } from '../../screens/social/ReelsScreen';
+import { NavItem, NavShell } from '../nav/NavShell';
 import { AdminDashboard } from '../AdminDashboard';
 import { EditProfileSheet } from './EditProfileSheet';
 import { MembersTab } from './MembersTab';
@@ -13,9 +20,17 @@ import { StoriesStrip } from './StoriesStrip';
 import { PostGrid } from './PostGrid';
 import { PostSheet } from './PostSheet';
 import { ProfileHeader } from './ProfileHeader';
-import { Button, Lang, colors, styles as ui, translator } from './ui';
+import { SettingsPanel } from './SettingsPanel';
+import { Button, Lang, Sheet, colors, styles as ui, translator } from './ui';
 
-type Tab = 'posts' | 'archive' | 'members' | 'messages' | 'stats';
+type Tab = 'feed' | 'reels' | 'profile' | 'messages' | 'members' | 'stats' | 'settings';
+const TABS: Tab[] = ['feed', 'reels', 'profile', 'messages', 'members', 'stats', 'settings'];
+
+// ?demo=fr&tab=profile (or reels, messages, members, stats, settings).
+const initialTab = (): Tab => {
+    const value = demoParam('tab') as Tab | null;
+    return value && TABS.includes(value) ? value : 'feed';
+};
 
 interface Props {
     api: AdminApi;
@@ -25,13 +40,20 @@ interface Props {
     signingOut?: boolean;
 }
 
-const UNREAD_POLL_MS = 30000;
+const UNREAD_POLL_MS = 15000;
+const CONTENT_POLL_MS = 20000;
 
-/** The page owner's space: profile, posts grid, archive, members, messages and statistics. */
+const pageHidden = () => typeof document !== 'undefined' && document.hidden;
+
+/** The page owner's space: live feed and reels, profile grid, publishing, members, messages, statistics, settings. */
 export const AdminHome: React.FC<Props> = ({ api, language, setLanguage, onSignOut, signingOut }) => {
     const t = translator(language);
-    const compactTabs = useWindowDimensions().width < 600;
-    const [tab, setTab] = useState<Tab>('posts');
+    const { navigateTo } = useVip();
+    const { refresh: refreshSocial } = useSocial();
+    const [tab, setTab] = useState<Tab>(initialTab);
+    const [grid, setGrid] = useState<'posts' | 'archive'>('posts');
+    const [createOpen, setCreateOpen] = useState(false);
+    const [toast, setToast] = useState<string | null>(null);
     const [account, setAccount] = useState<AdminAccount | null>(null);
     const [posts, setPosts] = useState<AdminPost[] | null>(null);
     const [memberCount, setMemberCount] = useState(0);
@@ -44,12 +66,28 @@ export const AdminHome: React.FC<Props> = ({ api, language, setLanguage, onSignO
     const [stories, setStories] = useState<AdminStory[]>([]);
     const [editOpen, setEditOpen] = useState(false);
 
+    // The feed context changes identity with the session: keep the latest without restarting timers.
+    const feedRefresh = useRef(refreshSocial);
+    feedRefresh.current = refreshSocial;
+    const refreshFeed = useCallback(() => { void feedRefresh.current(true); }, []);
+
+    // A list that was requested before a local change must not undo it.
+    const postsRequest = useRef(0);
     const loadPosts = useCallback(async () => {
-        setPosts(await api.listPosts());
+        const request = ++postsRequest.current;
+        const list = await api.listPosts();
+        if (request !== postsRequest.current) return;
+        setPosts(list.map((post) => ({
+            ...post,
+            videoUrl: stableUrl(post.videoUrl),
+            imageUrl: stableUrl(post.imageUrl),
+            coverUrl: stableUrl(post.coverUrl),
+        })));
     }, [api]);
 
     const loadStories = useCallback(async () => {
-        setStories(await api.listStories());
+        const list = await api.listStories();
+        setStories(list.map((story) => ({ ...story, url: stableUrl(story.url) })));
     }, [api]);
 
     const loadAll = useCallback(async () => {
@@ -71,14 +109,40 @@ export const AdminHome: React.FC<Props> = ({ api, language, setLanguage, onSignO
     useEffect(() => { void loadAll(); }, [loadAll]);
 
     useEffect(() => {
-        if (tab === 'messages') return;
-        const timer = setInterval(() => { api.chatUnread().then(setUnread).catch(() => undefined); }, UNREAD_POLL_MS);
+        const timer = setInterval(() => {
+            if (!pageHidden()) api.chatUnread().then(setUnread).catch(() => undefined);
+        }, UNREAD_POLL_MS);
         return () => clearInterval(timer);
-    }, [api, tab]);
+    }, [api]);
+
+    // New likes, comments and views show up while the page stays open.
+    useEffect(() => {
+        const timer = setInterval(() => {
+            if (pageHidden()) return;
+            const ignore = () => undefined;
+            loadPosts().catch(ignore);
+            loadStories().catch(ignore);
+            api.memberCount().then(setMemberCount).catch(ignore);
+            refreshFeed();
+        }, CONTENT_POLL_MS);
+        return () => clearInterval(timer);
+    }, [api, loadPosts, loadStories, refreshFeed]);
+
+    // Opening the feed or the reels shows the latest state.
+    useEffect(() => {
+        if (tab === 'feed' || tab === 'reels') refreshFeed();
+    }, [tab, refreshFeed]);
+
+    useEffect(() => {
+        if (!toast) return;
+        const timer = setTimeout(() => setToast(null), 2800);
+        return () => clearTimeout(timer);
+    }, [toast]);
 
     const refresh = async () => {
         setRefreshing(true);
         await loadAll();
+        refreshFeed();
         setRefreshing(false);
     };
 
@@ -88,20 +152,14 @@ export const AdminHome: React.FC<Props> = ({ api, language, setLanguage, onSignO
     const openPost = posts?.find((post) => post.id === openPostId) ?? null;
 
     const updateLocal = (next: AdminPost) => {
+        postsRequest.current += 1;
+        refreshFeed();
         setPosts((list) => {
             const updated = (list ?? []).map((post) => post.id === next.id ? next : post);
             // Pinned first, then newest, as the feed orders them.
             return updated.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt.localeCompare(a.createdAt));
         });
     };
-
-    const tabs: Array<{ key: Tab; icon: React.ComponentProps<typeof Feather>['name']; label: string; badge?: number }> = [
-        { key: 'posts', icon: 'grid', label: t('Publications', 'Posts') },
-        { key: 'archive', icon: 'archive', label: t('Archives', 'Archive'), badge: archived.length || undefined },
-        { key: 'members', icon: 'users', label: t('Membres', 'Members') },
-        { key: 'messages', icon: 'send', label: t('Messages', 'Messages'), badge: unread || undefined },
-        { key: 'stats', icon: 'bar-chart-2', label: t('Statistiques', 'Insights') },
-    ];
 
     const emptyPosts = (
         <TouchableOpacity style={styles.empty} onPress={() => setNewPostOpen(true)} activeOpacity={0.85}>
@@ -111,125 +169,193 @@ export const AdminHome: React.FC<Props> = ({ api, language, setLanguage, onSignO
         </TouchableOpacity>
     );
 
-    return (
-        <View style={styles.screen}>
-            <View style={styles.topBar}>
-                <View style={styles.brand}>
-                    <Text style={styles.brandText}>Jojo</Text>
-                    <View style={styles.adminTag}><Text style={styles.adminTagText}>ADMIN</Text></View>
-                    {api.demo && <View style={styles.demoTag}><Text style={styles.adminTagText}>{t('DÉMO', 'DEMO')}</Text></View>}
-                </View>
-                <View style={styles.topActions}>
-                    <TouchableOpacity onPress={() => setNewPostOpen(true)} style={styles.iconButton} accessibilityLabel={t('Nouvelle publication', 'New post')}>
-                        <Feather name="plus-square" size={22} color={colors.text} />
+    const entry = (key: Tab, icon: React.ComponentProps<typeof Feather>['name'], label: string, badge?: number): NavItem => ({
+        key,
+        label,
+        badge,
+        active: tab === key,
+        icon: (active) => <Feather name={icon} size={23} color={active ? colors.gold : colors.text} />,
+        onPress: () => setTab(key),
+    });
+    const home = entry('feed', 'home', t('Accueil', 'Home'));
+    const reels = entry('reels', 'film', 'Reels');
+    const profile = entry('profile', 'grid', t('Profil', 'Profile'));
+    const messages = entry('messages', 'send', 'Messages', unread || undefined);
+    const create: NavItem = {
+        key: 'create',
+        label: t('Créer', 'Create'),
+        icon: () => <Feather name="plus-square" size={24} color={colors.gold} />,
+        onPress: () => setCreateOpen(true),
+    };
+    const members = entry('members', 'users', t('Membres', 'Members'));
+    const stats = entry('stats', 'bar-chart-2', t('Statistiques', 'Insights'));
+    const settings = entry('settings', 'settings', t('Paramètres', 'Settings'));
+
+    const brand = (labels: boolean) => (
+        <View style={styles.brand}>
+            <Text style={styles.brandText}>{labels ? 'Jojo' : 'J'}</Text>
+            {labels && <View style={styles.adminTag}><Text style={styles.adminTagText}>ADMIN</Text></View>}
+            {labels && api.demo && <View style={styles.demoTag}><Text style={styles.adminTagText}>{t('DÉMO', 'DEMO')}</Text></View>}
+        </View>
+    );
+
+    const topBar = (
+        <View style={styles.topBar}>
+            <View style={styles.brand}>
+                <Text style={styles.brandText}>Jojo</Text>
+                <View style={styles.adminTag}><Text style={styles.adminTagText}>ADMIN</Text></View>
+            </View>
+            <View style={styles.topActions}>
+                {[members, stats, settings].map((item) => (
+                    <TouchableOpacity key={item.key} onPress={item.onPress} style={styles.iconButton} accessibilityLabel={item.label}>
+                        {item.icon(!!item.active)}
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => setTab('messages')} style={styles.iconButton} accessibilityLabel={t('Messages', 'Messages')}>
-                        <Feather name="send" size={20} color={colors.text} />
-                        {unread > 0 && <View style={styles.dotBadge}><Text style={styles.dotBadgeText}>{unread > 9 ? '9+' : unread}</Text></View>}
+                ))}
+            </View>
+        </View>
+    );
+
+    const errorBlock = error && (
+        <View style={{ gap: 8 }}>
+            <Text accessibilityRole="alert" style={ui.error}>{error}</Text>
+            <Button label={t('Réessayer', 'Retry')} icon="refresh-cw" onPress={() => { void refresh(); }} />
+        </View>
+    );
+
+    const profileView = (
+        <>
+            <ProfileHeader
+                account={account}
+                posts={visible.length}
+                members={memberCount}
+                likes={totalLikes}
+                language={language}
+                t={t}
+                onEditProfile={() => setEditOpen(true)}
+                onNewPost={() => setNewPostOpen(true)}
+                onNewStory={() => setNewStoryOpen(true)}
+            />
+
+            <StoriesStrip
+                stories={stories}
+                language={language}
+                t={t}
+                onNewStory={() => setNewStoryOpen(true)}
+                onDelete={async (story) => {
+                    try {
+                        await api.deleteStory(story);
+                        setStories((list) => list.filter((item) => item.id !== story.id));
+                        refreshFeed();
+                    } catch (deleteError: unknown) {
+                        setError(errorText(deleteError));
+                    }
+                }}
+            />
+
+            <View style={styles.tabs}>
+                {([
+                    { key: 'posts', icon: 'grid', label: t('Publications', 'Posts') },
+                    { key: 'archive', icon: 'archive', label: t('Archives', 'Archive') },
+                ] as const).map((item) => (
+                    <TouchableOpacity
+                        key={item.key}
+                        style={[styles.tab, grid === item.key && styles.tabActive]}
+                        onPress={() => setGrid(item.key)}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: grid === item.key }}
+                    >
+                        <Feather name={item.icon} size={17} color={grid === item.key ? colors.text : colors.muted} />
+                        <Text style={[styles.tabText, grid === item.key && { color: colors.text }]} numberOfLines={1}>{item.label}</Text>
+                        {item.key === 'archive' && archived.length > 0 && (
+                            <View style={styles.tabBadge}><Text style={styles.tabBadgeText}>{archived.length}</Text></View>
+                        )}
                     </TouchableOpacity>
-                    <View style={styles.language}>
-                        {(['fr', 'en'] as const).map((value) => (
-                            <TouchableOpacity
-                                key={value}
-                                style={[styles.languageOption, language === value && styles.languageActive]}
-                                onPress={() => setLanguage(value)}
-                                accessibilityState={{ selected: language === value }}
-                            >
-                                <Text style={[styles.languageText, language === value && { color: '#1c1306' }]}>{value.toUpperCase()}</Text>
-                            </TouchableOpacity>
-                        ))}
-                    </View>
-                    <TouchableOpacity onPress={onSignOut} disabled={signingOut} style={styles.iconButton} accessibilityLabel={t('Déconnexion', 'Sign out')}>
-                        {signingOut ? <ActivityIndicator color={colors.text} /> : <Feather name="log-out" size={19} color={colors.text} />}
-                    </TouchableOpacity>
-                </View>
+                ))}
             </View>
 
-            <ScrollView
-                contentContainerStyle={styles.content}
-                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} tintColor={colors.gold} />}
-            >
-                <ProfileHeader
-                    account={account}
-                    posts={visible.length}
-                    members={memberCount}
-                    likes={totalLikes}
-                    language={language}
-                    t={t}
-                    onEditProfile={() => setEditOpen(true)}
-                    onNewPost={() => setNewPostOpen(true)}
-                    onNewStory={() => setNewStoryOpen(true)}
-                />
+            {grid === 'posts' && (posts === null
+                ? <ActivityIndicator color={colors.gold} style={{ marginTop: 30 }} />
+                : <PostGrid posts={visible} language={language} t={t} onOpen={(post) => setOpenPostId(post.id)} empty={emptyPosts} />)}
 
-                <StoriesStrip
-                    stories={stories}
-                    language={language}
-                    t={t}
-                    onNewStory={() => setNewStoryOpen(true)}
-                    onDelete={async (story) => {
-                        try {
-                            await api.deleteStory(story);
-                            setStories((list) => list.filter((item) => item.id !== story.id));
-                        } catch (deleteError: unknown) {
-                            setError(errorText(deleteError));
-                        }
-                    }}
-                />
-
-                {error && (
-                    <View style={{ gap: 8 }}>
-                        <Text accessibilityRole="alert" style={ui.error}>{error}</Text>
-                        <Button label={t('Réessayer', 'Retry')} icon="refresh-cw" onPress={() => { void refresh(); }} />
-                    </View>
-                )}
-
-                <View style={styles.tabs}>
-                    {tabs.map((item) => (
-                        <TouchableOpacity
-                            key={item.key}
-                            style={[styles.tab, tab === item.key && styles.tabActive]}
-                            onPress={() => setTab(item.key)}
-                            accessibilityRole="tab"
-                            accessibilityState={{ selected: tab === item.key }}
-                            accessibilityLabel={item.label}
-                        >
-                            <Feather name={item.icon} size={17} color={tab === item.key ? colors.text : colors.muted} />
-                            {!compactTabs && (
-                                <Text style={[styles.tabText, tab === item.key && { color: colors.text }]} numberOfLines={1}>{item.label}</Text>
-                            )}
-                            {item.badge !== undefined && (
-                                <View style={[styles.tabBadge, item.key !== 'messages' && styles.tabBadgeQuiet]}>
-                                    <Text style={styles.tabBadgeText}>{item.badge}</Text>
-                                </View>
-                            )}
-                        </TouchableOpacity>
-                    ))}
+            {grid === 'archive' && (
+                <View style={{ gap: 10 }}>
+                    <Text style={ui.muted}>{t('Seul toi vois les publications archivées. Ouvre-en une pour la remettre sur ton profil.', 'Only you can see archived posts. Open one to put it back on your profile.')}</Text>
+                    {posts === null ? <ActivityIndicator color={colors.gold} /> : (
+                        <PostGrid
+                            posts={archived}
+                            language={language}
+                            t={t}
+                            onOpen={(post) => setOpenPostId(post.id)}
+                            empty={<Text style={[ui.muted, { textAlign: 'center', paddingVertical: 30 }]}>{t('Aucune publication archivée.', 'No archived posts.')}</Text>}
+                        />
+                    )}
                 </View>
+            )}
+        </>
+    );
 
-                {tab === 'posts' && (posts === null
-                    ? <ActivityIndicator color={colors.gold} style={{ marginTop: 30 }} />
-                    : <PostGrid posts={visible} language={language} t={t} onOpen={(post) => setOpenPostId(post.id)} empty={emptyPosts} />)}
-
-                {tab === 'archive' && (
-                    <View style={{ gap: 10 }}>
-                        <Text style={ui.muted}>{t('Seul toi vois les publications archivées. Ouvre-en une pour la remettre sur ton profil.', 'Only you can see archived posts. Open one to put it back on your profile.')}</Text>
-                        {posts === null ? <ActivityIndicator color={colors.gold} /> : (
-                            <PostGrid
-                                posts={archived}
-                                language={language}
-                                t={t}
-                                onOpen={(post) => setOpenPostId(post.id)}
-                                empty={<Text style={[ui.muted, { textAlign: 'center', paddingVertical: 30 }]}>{t('Aucune publication archivée.', 'No archived posts.')}</Text>}
-                            />
+    return (
+        <View style={styles.screen}>
+            <NavShell
+                look={{
+                    bg: colors.bg,
+                    barBg: tab === 'reels' ? '#000000' : colors.bg,
+                    border: colors.border,
+                    activeBg: colors.surface2,
+                    text: colors.text,
+                    soft: colors.soft,
+                    dot: colors.gold,
+                    badge: '#ef4444',
+                }}
+                brand={brand}
+                railItems={[home, reels, profile, create, messages, members, stats, settings]}
+                barItems={[home, reels, create, messages, profile]}
+                topBar={topBar}
+            >
+                {tab === 'feed' ? <FeedScreen onOpenCreator={() => setTab('profile')} />
+                    : tab === 'reels' ? <ReelsScreen onOpenCreator={() => setTab('profile')} />
+                        : (
+                            <ScrollView
+                                key={tab}
+                                contentContainerStyle={styles.content}
+                                keyboardShouldPersistTaps="handled"
+                                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} tintColor={colors.gold} />}
+                            >
+                                {errorBlock}
+                                {tab === 'profile' && profileView}
+                                {tab === 'members' && <MembersTab api={api} language={language} t={t} />}
+                                {tab === 'messages' && <MessagesTab api={api} language={language} t={t} onUnread={setUnread} />}
+                                {tab === 'stats' && <AdminDashboard language={language} demo={api.demo} />}
+                                {tab === 'settings' && (
+                                    <SettingsPanel
+                                        demo={api.demo}
+                                        email={account?.email ?? null}
+                                        language={language}
+                                        setLanguage={setLanguage}
+                                        t={t}
+                                        onPasswordChanged={() => setToast(t('Mot de passe modifié', 'Password changed'))}
+                                        onEditProfile={() => setEditOpen(true)}
+                                        onSignOut={onSignOut}
+                                        signingOut={signingOut}
+                                    />
+                                )}
+                            </ScrollView>
                         )}
+            </NavShell>
+
+            {toast && (
+                <View pointerEvents="none" style={styles.toastWrap}>
+                    <View style={styles.toast}>
+                        <Feather name="check-circle" size={16} color={colors.success} />
+                        <Text style={styles.toastText}>{toast}</Text>
                     </View>
-                )}
+                </View>
+            )}
 
-                {tab === 'members' && <MembersTab api={api} language={language} t={t} />}
-                {tab === 'messages' && <MessagesTab api={api} language={language} t={t} onUnread={setUnread} />}
-                {tab === 'stats' && <AdminDashboard language={language} demo={api.demo} />}
-            </ScrollView>
-
+            <Sheet visible={createOpen} onClose={() => setCreateOpen(false)} title={t('Créer', 'Create')} closeLabel={t('Fermer', 'Close')}>
+                <Button label={t('Nouvelle publication', 'New post')} icon="plus-square" kind="primary" onPress={() => { setCreateOpen(false); setNewPostOpen(true); }} />
+                <Button label={t('Nouvelle story', 'New story')} icon="clock" onPress={() => { setCreateOpen(false); setNewStoryOpen(true); }} />
+            </Sheet>
             <PostSheet
                 post={openPost}
                 api={api}
@@ -240,7 +366,9 @@ export const AdminHome: React.FC<Props> = ({ api, language, setLanguage, onSignO
                 onChanged={updateLocal}
                 onDeleted={(id) => {
                     setOpenPostId(null);
+                    postsRequest.current += 1;
                     setPosts((list) => (list ?? []).filter((post) => post.id !== id));
+                    refreshFeed();
                 }}
             />
             <NewPostSheet
@@ -250,8 +378,10 @@ export const AdminHome: React.FC<Props> = ({ api, language, setLanguage, onSignO
                 onClose={() => setNewPostOpen(false)}
                 onPublished={() => {
                     setNewPostOpen(false);
-                    setTab('posts');
+                    setTab('profile');
+                    setGrid('posts');
                     void loadPosts().catch((loadError: unknown) => setError(errorText(loadError)));
+                    refreshFeed();
                 }}
             />
             <NewStorySheet
@@ -262,6 +392,7 @@ export const AdminHome: React.FC<Props> = ({ api, language, setLanguage, onSignO
                 onPublished={() => {
                     setNewStoryOpen(false);
                     void loadStories().catch((loadError: unknown) => setError(errorText(loadError)));
+                    refreshFeed();
                 }}
             />
             <EditProfileSheet
@@ -270,7 +401,10 @@ export const AdminHome: React.FC<Props> = ({ api, language, setLanguage, onSignO
                 account={account}
                 t={t}
                 onClose={() => setEditOpen(false)}
-                onSaved={setAccount}
+                onSaved={(next) => {
+                    setAccount(next);
+                    refreshFeed();
+                }}
             />
         </View>
     );
@@ -286,9 +420,9 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 8,
-        paddingHorizontal: 14,
-        paddingVertical: 10,
+        gap: 6,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
         borderBottomWidth: 1,
         borderBottomColor: colors.border,
         backgroundColor: 'rgba(7, 9, 15, 0.96)',
@@ -326,54 +460,39 @@ const styles = StyleSheet.create({
     topActions: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 4,
+        gap: 2,
     },
     iconButton: {
-        width: 40,
+        width: 36,
         height: 40,
         alignItems: 'center',
         justifyContent: 'center',
-        borderRadius: 20,
+        borderRadius: 18,
     },
-    dotBadge: {
+    toastWrap: {
         position: 'absolute',
-        top: 3,
-        right: 2,
-        minWidth: 18,
-        height: 18,
-        paddingHorizontal: 4,
-        borderRadius: 9,
+        left: 0,
+        right: 0,
+        bottom: 92,
         alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: colors.danger,
-        borderWidth: 2,
-        borderColor: colors.bg,
+        zIndex: 3000,
     },
-    dotBadgeText: {
-        color: '#ffffff',
-        fontSize: 9,
-        fontWeight: '900',
-    },
-    language: {
+    toast: {
         flexDirection: 'row',
-        padding: 2,
-        borderRadius: 9,
-        backgroundColor: colors.surface2,
-    },
-    languageOption: {
-        minWidth: 32,
-        height: 28,
         alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 7,
+        gap: 8,
+        marginHorizontal: 16,
+        paddingHorizontal: 16,
+        paddingVertical: 11,
+        borderRadius: 12,
+        backgroundColor: colors.surface2,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
-    languageActive: {
-        backgroundColor: colors.gold,
-    },
-    languageText: {
-        color: colors.muted,
-        fontSize: 11,
-        fontWeight: '800',
+    toastText: {
+        color: colors.text,
+        fontSize: 14,
+        fontWeight: '700',
     },
     content: {
         width: '100%',
@@ -418,9 +537,6 @@ const styles = StyleSheet.create({
         borderRadius: 9,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: colors.danger,
-    },
-    tabBadgeQuiet: {
         backgroundColor: '#334155',
     },
     tabBadgeText: {

@@ -7,7 +7,7 @@ import { useSocial } from '../../context/SocialContext';
 import { useVip } from '../../context/VipContext';
 import { activePlan } from '../../lib/social';
 import { PLANS, formatPlanPrice } from '../../lib/plans';
-import { C } from './theme';
+import { A, C } from './theme';
 
 /** "Passez en Premium pour plus de vidéos" (members) or "Abonnez-vous" (no plan). Nothing for Premium. */
 export const UpsellBanner: React.FC = () => {
@@ -25,9 +25,9 @@ export const UpsellBanner: React.FC = () => {
 
     return (
         <TouchableOpacity activeOpacity={0.9} onPress={() => openPayment(toPremium ? 'premium' : 'standard')} style={styles.wrap}>
-            <LinearGradient colors={['#7c3aed', '#4f46e5']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.upsell}>
+            <LinearGradient colors={[C.accentAlt, C.indigo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.upsell}>
                 <View style={styles.icon}>
-                    <Feather name={toPremium ? 'zap' : 'unlock'} size={18} color={C.gold} />
+                    <Feather name={toPremium ? 'zap' : 'unlock'} size={18} color={C.mediaGold} />
                 </View>
                 <View style={{ flex: 1 }}>
                     <Text style={styles.title}>
@@ -49,7 +49,7 @@ export const UpsellBanner: React.FC = () => {
                                 : en ? `From ${price} / month` : `Dès ${price} / mois`}
                     </Text>
                 </View>
-                <Feather name="chevron-right" size={20} color="#ffffff" />
+                <Feather name="chevron-right" size={20} color={C.onAccent} />
             </LinearGradient>
         </TouchableOpacity>
     );
@@ -83,7 +83,7 @@ const styles = StyleSheet.create({
         padding: 12,
         borderRadius: 14,
         borderWidth: 1,
-        borderColor: 'rgba(253, 230, 138, 0.35)',
+        borderColor: A('gold', 35),
     },
     icon: {
         width: 36,
@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(0, 0, 0, 0.22)',
     },
     title: {
-        color: '#ffffff',
+        color: C.onAccent,
         fontSize: 14,
         fontWeight: '800',
     },
@@ -111,13 +111,13 @@ const styles = StyleSheet.create({
         margin: 12,
         padding: 12,
         borderRadius: 12,
-        backgroundColor: 'rgba(127, 29, 29, 0.35)',
+        backgroundColor: A('dangerBg', 35),
         borderWidth: 1,
-        borderColor: 'rgba(248, 113, 113, 0.45)',
+        borderColor: A('danger', 45),
     },
     blockedText: {
         flex: 1,
-        color: '#fecaca',
+        color: C.dangerText,
         fontSize: 13,
         lineHeight: 19,
         fontWeight: '600',

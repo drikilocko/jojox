@@ -138,7 +138,7 @@ export const CommentsSheet: React.FC<{ videoId: string; onClose: () => void }> =
                         <Text style={styles.commentUser}>{name}</Text>
                         {comment.user.isAdmin && (
                             <View style={styles.creatorBadge}>
-                                <MaterialCommunityIcons name="star-four-points" size={9} color="#1c1917" />
+                                <MaterialCommunityIcons name="star-four-points" size={9} color={C.onGold} />
                                 <Text style={styles.creatorBadgeText}>{en ? 'Creator' : 'Créatrice'}</Text>
                             </View>
                         )}
@@ -370,7 +370,7 @@ const styles = StyleSheet.create({
         backgroundColor: C.gold,
     },
     creatorBadgeText: {
-        color: '#1c1917',
+        color: C.onGold,
         fontSize: 10,
         fontWeight: '800',
     },

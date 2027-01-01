@@ -13,6 +13,7 @@ import { useVip } from '../context/VipContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AdminHome } from '../components/admin/AdminHome';
 import { createDemoAdminApi } from '../components/admin/demoApi';
+import { connectDemoFeed } from '../components/admin/demoFeed';
 import { errorText, liveAdminApi } from '../lib/adminSocial';
 import { supabase } from '../lib/supabase';
 
@@ -35,7 +36,12 @@ export const VideoAdminScreen: React.FC = () => {
     const demoLanguage = __DEV__ && typeof window !== 'undefined'
         ? new URLSearchParams(window.location.search).get('demo')
         : null;
-    const demoApi = useMemo(() => (demoLanguage !== null ? createDemoAdminApi() : null), [demoLanguage]);
+    const demoApi = useMemo(() => {
+        if (demoLanguage === null) return null;
+        const api = createDemoAdminApi();
+        connectDemoFeed(api);
+        return api;
+    }, [demoLanguage]);
     useEffect(() => {
         if (demoLanguage === 'fr' || demoLanguage === 'en') setLanguage(demoLanguage);
     }, [demoLanguage]);

@@ -36,6 +36,7 @@ import { activePlan } from '../lib/social';
 import { PAYMENT_BG_IMAGE } from '../data/media';
 import { TopProgressBar } from '../components/TopProgressBar';
 import { PaymentStep, StepIndicator } from '../components/payment/StepIndicator';
+import { C, A } from '../components/social/theme';
 
 interface CountryConfig {
     id: string;
@@ -590,7 +591,7 @@ export const QuickPaymentScreen: React.FC = () => {
     const stepError = errorMessage ?? (step === 2 && !isCustom ? countryError : null);
     const errorBox = stepError ? (
         <View style={styles.errorBox}>
-            <Feather name="alert-circle" size={16} color="#f87171" />
+            <Feather name="alert-circle" size={16} color={C.danger} />
             <Text style={styles.errorText}>{stepError}</Text>
         </View>
     ) : null;
@@ -601,7 +602,7 @@ export const QuickPaymentScreen: React.FC = () => {
             disabled={busy}
             activeOpacity={0.8}
         >
-            <Feather name="arrow-left" size={16} color="#cbd5e1" />
+            <Feather name="arrow-left" size={16} color={C.slate} />
             <Text style={styles.secondaryButtonText}>{en ? 'Back' : 'Retour'}</Text>
         </TouchableOpacity>
     );
@@ -614,7 +615,7 @@ export const QuickPaymentScreen: React.FC = () => {
             resizeMode="cover"
         >
             <LinearGradient
-                colors={['rgba(7, 9, 15, 0.85)', 'rgba(7, 9, 15, 0.94)', '#07090f']}
+                colors={[A('bg', 85), A('bg', 94), C.bg]}
                 style={StyleSheet.absoluteFill}
             />
             <TopProgressBar active={!activated && (loading || verifying || waitingForPayment)} />
@@ -626,11 +627,11 @@ export const QuickPaymentScreen: React.FC = () => {
                     onPress={() => navigateTo('gate')}
                     activeOpacity={0.7}
                 >
-                    <Feather name="arrow-left" size={20} color="#ffffff" />
+                    <Feather name="arrow-left" size={20} color={C.strong} />
                     <Text style={styles.backButtonText}>{en ? 'Back' : 'Retour'}</Text>
                 </TouchableOpacity>
                 <View style={styles.secureBadge}>
-                    <Feather name="lock" size={12} color="#10b981" />
+                    <Feather name="lock" size={12} color={C.green} />
                     <Text style={styles.secureBadgeText}>Paiement 100% Sécurisé</Text>
                 </View>
             </View>
@@ -658,7 +659,7 @@ export const QuickPaymentScreen: React.FC = () => {
                         {/* Formules : Standard, Premium, Sur mesure */}
                         {currentPlan !== 'none' && account?.expiresAt && (
                             <View style={styles.currentPlanBox}>
-                                <Feather name="check-circle" size={15} color="#34d399" />
+                                <Feather name="check-circle" size={15} color={C.success} />
                                 <Text style={styles.currentPlanText}>
                                     {en
                                         ? `Current plan: ${PLANS[currentPlan].name.en}, until ${new Date(account.expiresAt).toLocaleDateString(numberLocale)}. Renewing the same plan adds 30 days; switching plan starts a new 30-day period today.`
@@ -722,8 +723,8 @@ export const QuickPaymentScreen: React.FC = () => {
 
                         <LinearGradient
                             colors={selectedPlan === 'premium'
-                                ? ['rgba(124, 58, 237, 0.32)', 'rgba(30, 27, 75, 0.8)']
-                                : ['rgba(139, 92, 246, 0.18)', 'rgba(30, 41, 59, 0.75)']}
+                                ? [A('accentAlt', 32), A('deep', 80)]
+                                : [A('accent', 18), A('panel2', 75)]}
                             style={styles.summaryCard}
                         >
                             <View style={styles.summaryTopRow}>
@@ -731,7 +732,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                     <Feather
                                         name={selectedPlan === 'premium' ? 'zap' : selectedPlan === 'custom' ? 'message-circle' : 'video'}
                                         size={22}
-                                        color={selectedPlan === 'premium' ? '#fde68a' : '#a78bfa'}
+                                        color={selectedPlan === 'premium' ? C.gold : C.violet}
                                     />
                                 </View>
                                 <View style={{ flex: 1 }}>
@@ -748,14 +749,14 @@ export const QuickPaymentScreen: React.FC = () => {
                             <View style={styles.featureList}>
                                 {PLANS[selectedPlan].features[language].map((feature) => (
                                     <View key={feature} style={styles.featureRow}>
-                                        <Feather name="check" size={13} color="#34d399" />
+                                        <Feather name="check" size={13} color={C.success} />
                                         <Text style={styles.featureText}>{feature}</Text>
                                     </View>
                                 ))}
                             </View>
                             {en && selectedPlan !== 'custom' && (
                                 <View style={styles.priceEquivBox}>
-                                    <Feather name="info" size={13} color="#94a3b8" />
+                                    <Feather name="info" size={13} color={C.muted} />
                                     <Text style={styles.priceEquivText}>
                                         {`Charged as ${priceFCFA.toLocaleString(numberLocale)} CFA francs per month via Mobile Money`}
                                     </Text>
@@ -774,7 +775,7 @@ export const QuickPaymentScreen: React.FC = () => {
                             }}
                         >
                             <LinearGradient
-                                colors={['#8b5cf6', '#6366f1']}
+                                colors={[C.accent, C.indigo2]}
                                 start={{ x: 0, y: 0 }}
                                 end={{ x: 1, y: 0 }}
                                 style={styles.payGradient}
@@ -794,7 +795,7 @@ export const QuickPaymentScreen: React.FC = () => {
                             <TextInput
                                 style={styles.fieldInput}
                                 placeholder={en ? 'Your name' : 'Votre nom'}
-                                placeholderTextColor="#64748b"
+                                placeholderTextColor={C.faint}
                                 value={customName}
                                 onChangeText={setCustomName}
                                 autoCapitalize="words"
@@ -808,7 +809,7 @@ export const QuickPaymentScreen: React.FC = () => {
                             <TextInput
                                 style={styles.fieldInput}
                                 placeholder="+228 90 12 34 56"
-                                placeholderTextColor="#64748b"
+                                placeholderTextColor={C.faint}
                                 value={customContact}
                                 onChangeText={setCustomContact}
                                 autoCapitalize="none"
@@ -822,7 +823,7 @@ export const QuickPaymentScreen: React.FC = () => {
                             <TextInput
                                 style={[styles.fieldInput, styles.textArea]}
                                 placeholder={en ? 'Describe the personal service you want…' : 'Décrivez le service personnel que vous voulez…'}
-                                placeholderTextColor="#64748b"
+                                placeholderTextColor={C.faint}
                                 value={customMessage}
                                 onChangeText={setCustomMessage}
                                 multiline
@@ -844,7 +845,7 @@ export const QuickPaymentScreen: React.FC = () => {
                             disabled={customSending}
                         >
                             <LinearGradient
-                                colors={['#8b5cf6', '#6366f1']}
+                                colors={[C.accent, C.indigo2]}
                                 start={{ x: 0, y: 0 }}
                                 end={{ x: 1, y: 0 }}
                                 style={styles.payGradient}
@@ -894,7 +895,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                     {currentCountry.dialCode || `${currentCountry.currency || 'XOF'} · ${currentCountry.id}`}
                                 </Text>
                             </View>
-                            <Feather name="chevron-down" size={18} color="#c4b5fd" />
+                            <Feather name="chevron-down" size={18} color={C.lilac} />
                         </TouchableOpacity>
 
                         {currentCountry.operators.length > 0 ? (
@@ -904,7 +905,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                     onPress={() => setShowOtherMethods(false)}
                                     activeOpacity={0.8}
                                 >
-                                    <Feather name="smartphone" size={16} color={!showOtherMethods ? '#c4b5fd' : '#94a3b8'} />
+                                    <Feather name="smartphone" size={16} color={!showOtherMethods ? C.lilac : C.muted} />
                                     <Text style={[styles.paymentChoiceText, !showOtherMethods && styles.paymentChoiceTextActive]}>
                                         Mobile Money
                                     </Text>
@@ -914,7 +915,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                     onPress={() => setShowOtherMethods(true)}
                                     activeOpacity={0.8}
                                 >
-                                    <Feather name="credit-card" size={16} color={showOtherMethods ? '#c4b5fd' : '#94a3b8'} />
+                                    <Feather name="credit-card" size={16} color={showOtherMethods ? C.lilac : C.muted} />
                                     <Text style={[styles.paymentChoiceText, showOtherMethods && styles.paymentChoiceTextActive]}>
                                         {language === 'en' ? 'Other methods' : 'Autres moyens'}
                                     </Text>
@@ -970,7 +971,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                         <TextInput
                                             style={styles.fieldInput}
                                             placeholder={currentCountry.phonePlaceholder}
-                                            placeholderTextColor="#64748b"
+                                            placeholderTextColor={C.faint}
                                             keyboardType="phone-pad"
                                             value={phone}
                                             onChangeText={setPhone}
@@ -984,7 +985,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                                 <TextInput
                                                     style={styles.fieldInput}
                                                     placeholder="Ex : 123456"
-                                                    placeholderTextColor="#64748b"
+                                                    placeholderTextColor={C.faint}
                                                     keyboardType="number-pad"
                                                     value={otp}
                                                     onChangeText={setOtp}
@@ -1019,7 +1020,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                 disabled={loading}
                             >
                                 <LinearGradient
-                                    colors={['#8b5cf6', '#6366f1']}
+                                    colors={[C.accent, C.indigo2]}
                                     start={{ x: 0, y: 0 }}
                                     end={{ x: 1, y: 0 }}
                                     style={styles.payGradient}
@@ -1053,7 +1054,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                     <TextInput
                                         style={styles.fieldInput}
                                         placeholder={language === 'en' ? 'Your name' : 'Votre nom'}
-                                        placeholderTextColor="#64748b"
+                                        placeholderTextColor={C.faint}
                                         value={customerName}
                                         onChangeText={setCustomerName}
                                         autoCapitalize="words"
@@ -1065,7 +1066,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                     <TextInput
                                         style={styles.fieldInput}
                                         placeholder="nom@exemple.com"
-                                        placeholderTextColor="#64748b"
+                                        placeholderTextColor={C.faint}
                                         keyboardType="email-address"
                                         autoCapitalize="none"
                                         autoComplete="email"
@@ -1086,7 +1087,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                     activeOpacity={0.85}
                                 >
                                     <LinearGradient
-                                        colors={['#8b5cf6', '#6366f1']}
+                                        colors={[C.accent, C.indigo2]}
                                         style={styles.directAccessGradient}
                                     >
                                         {loading ? (
@@ -1109,7 +1110,7 @@ export const QuickPaymentScreen: React.FC = () => {
                 {step === 3 && isCustom && (
                     <View style={styles.statusCard}>
                         <View style={styles.statusIcon}>
-                            <Feather name="check" size={30} color="#34d399" />
+                            <Feather name="check" size={30} color={C.success} />
                         </View>
                         <Text style={styles.modalTitle}>{en ? 'Request sent!' : 'Demande envoyée !'}</Text>
                         <Text style={styles.modalSub}>
@@ -1130,7 +1131,7 @@ export const QuickPaymentScreen: React.FC = () => {
                 {step === 3 && !isCustom && activated !== null && (
                     <View style={styles.statusCard}>
                         <View style={styles.statusIcon}>
-                            <Feather name="check" size={30} color="#34d399" />
+                            <Feather name="check" size={30} color={C.success} />
                         </View>
                         <Text style={styles.modalTitle}>
                             {activated?.plan === 'premium'
@@ -1151,12 +1152,12 @@ export const QuickPaymentScreen: React.FC = () => {
                         {activated?.plan === 'standard' && (
                             <TouchableOpacity activeOpacity={0.9} onPress={handleUpgradeFromSuccess} style={{ width: '100%' }}>
                                 <LinearGradient
-                                    colors={['#7c3aed', '#4f46e5']}
+                                    colors={[C.accentAlt, C.indigo]}
                                     start={{ x: 0, y: 0 }}
                                     end={{ x: 1, y: 1 }}
                                     style={styles.upsellBox}
                                 >
-                                    <Feather name="zap" size={18} color="#fde68a" />
+                                    <Feather name="zap" size={18} color={C.gold} />
                                     <View style={{ flex: 1 }}>
                                         <Text style={styles.upsellTitle}>
                                             {en ? 'Upgrade for more videos' : 'Passez en Premium pour plus de vidéos'}
@@ -1181,7 +1182,7 @@ export const QuickPaymentScreen: React.FC = () => {
                 {step === 3 && !isCustom && activated === null && paymentFailed && (
                     <View style={styles.statusCard}>
                         <View style={[styles.statusIcon, styles.statusIconFailed]}>
-                            <Feather name="x" size={30} color="#f87171" />
+                            <Feather name="x" size={30} color={C.danger} />
                         </View>
                         <Text style={styles.modalTitle}>{en ? 'Payment failed' : 'Paiement non abouti'}</Text>
                         {errorMessage && <Text style={styles.modalSub}>{errorMessage}</Text>}
@@ -1190,7 +1191,7 @@ export const QuickPaymentScreen: React.FC = () => {
                             onPress={() => goToStep(2)}
                             activeOpacity={0.85}
                         >
-                            <LinearGradient colors={['#8b5cf6', '#6366f1']} style={styles.directAccessGradient}>
+                            <LinearGradient colors={[C.accent, C.indigo2]} style={styles.directAccessGradient}>
                                 <Feather name="refresh-cw" size={16} color="#ffffff" />
                                 <Text style={styles.directAccessText}>{en ? 'Try again' : 'Réessayer'}</Text>
                             </LinearGradient>
@@ -1224,7 +1225,7 @@ export const QuickPaymentScreen: React.FC = () => {
                         </Text>
                         {checkoutUrl ? (
                             <>
-                                <Text style={[styles.modalSub, { marginTop: 6, color: '#a78bfa' }]}>
+                                <Text style={[styles.modalSub, { marginTop: 6, color: C.violet }]}>
                                     Finalisez le paiement sur la page sécurisée, puis revenez ici.
                                 </Text>
                                 <TouchableOpacity
@@ -1242,7 +1243,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                 </TouchableOpacity>
                             </>
                         ) : (
-                            <Text style={[styles.modalSub, { marginTop: 6, color: '#a78bfa' }]}>
+                            <Text style={[styles.modalSub, { marginTop: 6, color: C.violet }]}>
                                 {currentPaymentKind === 'checkout'
                                     ? 'La session de paiement est en attente. Ouvrez la page de paiement pour la finaliser.'
                                     : 'Confirmez avec votre code PIN secret sur votre téléphone pour finaliser l’opération.'}
@@ -1273,7 +1274,7 @@ export const QuickPaymentScreen: React.FC = () => {
                             disabled={verifying}
                         >
                             <LinearGradient
-                                colors={['#8b5cf6', '#6366f1']}
+                                colors={[C.accent, C.indigo2]}
                                 style={styles.directAccessGradient}
                             >
                                 <Feather name="refresh-cw" size={16} color="#ffffff" />
@@ -1287,7 +1288,7 @@ export const QuickPaymentScreen: React.FC = () => {
                             style={{ marginTop: 14, padding: 8 }}
                             onPress={() => goToStep(2)}
                         >
-                            <Text style={{ color: '#94a3b8', fontSize: 13, textDecorationLine: 'underline' }}>
+                            <Text style={{ color: C.muted, fontSize: 13, textDecorationLine: 'underline' }}>
                                 {language === 'en' ? 'Cancel or change phone number' : 'Annuler ou changer de numéro'}
                             </Text>
                         </TouchableOpacity>
@@ -1324,18 +1325,18 @@ export const QuickPaymentScreen: React.FC = () => {
                                 onPress={() => setCountryPickerVisible(false)}
                                 accessibilityLabel={language === 'en' ? 'Close country list' : 'Fermer la liste des pays'}
                             >
-                                <Feather name="x" size={18} color="#cbd5e1" />
+                                <Feather name="x" size={18} color={C.slate} />
                             </TouchableOpacity>
                         </View>
 
                         <View style={styles.countrySearchBox}>
-                            <Feather name="search" size={17} color="#94a3b8" />
+                            <Feather name="search" size={17} color={C.muted} />
                             <TextInput
                                 style={styles.countrySearchInput}
                                 value={countrySearch}
                                 onChangeText={setCountrySearch}
                                 placeholder={language === 'en' ? 'Search a country...' : 'Rechercher un pays...'}
-                                placeholderTextColor="#64748b"
+                                placeholderTextColor={C.faint}
                                 autoCapitalize="none"
                                 autoCorrect={false}
                             />
@@ -1344,14 +1345,14 @@ export const QuickPaymentScreen: React.FC = () => {
                                     onPress={() => setCountrySearch('')}
                                     accessibilityLabel={language === 'en' ? 'Clear search' : 'Effacer la recherche'}
                                 >
-                                    <Feather name="x-circle" size={17} color="#94a3b8" />
+                                    <Feather name="x-circle" size={17} color={C.muted} />
                                 </TouchableOpacity>
                             )}
                         </View>
 
                         {countryListLoading ? (
                             <View style={styles.countryLoading}>
-                                <ActivityIndicator size="small" color="#a78bfa" />
+                                <ActivityIndicator size="small" color={C.violet} />
                                 <Text style={styles.countryPickerSubtitle}>
                                     {language === 'en' ? 'Loading countries...' : 'Chargement des pays...'}
                                 </Text>
@@ -1384,7 +1385,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                                     {country.dialCode || `${country.currency || 'XOF'} · ${country.id}`}
                                                 </Text>
                                             </View>
-                                            {isSelected && <Feather name="check-circle" size={18} color="#a78bfa" />}
+                                            {isSelected && <Feather name="check-circle" size={18} color={C.violet} />}
                                         </TouchableOpacity>
                                     );
                                 })}
@@ -1406,7 +1407,7 @@ export const QuickPaymentScreen: React.FC = () => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#07090f',
+        backgroundColor: C.bg,
         overflow: 'hidden',
     },
     header: {
@@ -1418,9 +1419,9 @@ const styles = StyleSheet.create({
         paddingHorizontal: 14,
         paddingTop: Platform.OS === 'ios' ? 54 : 36,
         paddingBottom: 16,
-        backgroundColor: 'rgba(10, 13, 22, 0.7)',
+        backgroundColor: A('header', 70),
         borderBottomWidth: 1,
-        borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+        borderBottomColor: A('ink', 8),
     },
     backButton: {
         flexDirection: 'row',
@@ -1428,7 +1429,7 @@ const styles = StyleSheet.create({
         gap: 8,
     },
     backButtonText: {
-        color: '#ffffff',
+        color: C.strong,
         fontSize: 14,
         fontWeight: '600',
     },
@@ -1436,15 +1437,15 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
-        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+        backgroundColor: A('green', 10),
         paddingHorizontal: 10,
         paddingVertical: 5,
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: 'rgba(16, 185, 129, 0.3)',
+        borderColor: A('green', 30),
     },
     secureBadgeText: {
-        color: '#10b981',
+        color: C.green,
         fontSize: 11,
         fontWeight: '700',
     },
@@ -1462,13 +1463,13 @@ const styles = StyleSheet.create({
         padding: 12,
         borderRadius: 12,
         marginBottom: 14,
-        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+        backgroundColor: A('green', 10),
         borderWidth: 1,
-        borderColor: 'rgba(16, 185, 129, 0.35)',
+        borderColor: A('green', 35),
     },
     currentPlanText: {
         flex: 1,
-        color: '#d1fae5',
+        color: C.successText,
         fontSize: 12,
         lineHeight: 18,
         fontWeight: '500',
@@ -1476,7 +1477,7 @@ const styles = StyleSheet.create({
     plansHeading: {
         fontSize: 14,
         fontWeight: '700',
-        color: '#ffffff',
+        color: C.strong,
         marginBottom: 10,
     },
     plansRow: {
@@ -1495,8 +1496,8 @@ const styles = StyleSheet.create({
         paddingTop: 22,
         borderRadius: 16,
         borderWidth: 1.5,
-        borderColor: 'rgba(148, 163, 184, 0.22)',
-        backgroundColor: 'rgba(15, 23, 42, 0.72)',
+        borderColor: A('line', 22),
+        backgroundColor: A('panel', 72),
     },
     planCardStacked: {
         flexGrow: 0,
@@ -1510,12 +1511,12 @@ const styles = StyleSheet.create({
         marginTop: 4,
     },
     planCardHighlight: {
-        borderColor: 'rgba(253, 230, 138, 0.45)',
-        backgroundColor: 'rgba(76, 29, 149, 0.4)',
+        borderColor: A('gold', 45),
+        backgroundColor: A('deep2', 40),
     },
     planCardActive: {
-        borderColor: '#a78bfa',
-        backgroundColor: 'rgba(91, 33, 182, 0.45)',
+        borderColor: C.violet,
+        backgroundColor: A('deepSel', 45),
     },
     planBadge: {
         position: 'absolute',
@@ -1546,28 +1547,28 @@ const styles = StyleSheet.create({
         marginTop: 'auto',
     },
     planName: {
-        color: '#e2e8f0',
+        color: C.soft,
         fontSize: 15,
         fontWeight: '800',
     },
     planNameActive: {
-        color: '#ffffff',
+        color: C.strong,
     },
     planTagline: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 11,
         marginTop: 3,
     },
     planPrice: {
-        color: '#c4b5fd',
+        color: C.lilac,
         fontSize: 17,
         fontWeight: '800',
     },
     planPriceActive: {
-        color: '#ffffff',
+        color: C.strong,
     },
     planUnit: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 11,
         fontWeight: '600',
     },
@@ -1579,13 +1580,13 @@ const styles = StyleSheet.create({
         height: 20,
         borderRadius: 10,
         borderWidth: 1.5,
-        borderColor: 'rgba(148, 163, 184, 0.5)',
+        borderColor: A('line', 50),
         alignItems: 'center',
         justifyContent: 'center',
     },
     planRadioActive: {
-        borderColor: '#8b5cf6',
-        backgroundColor: '#8b5cf6',
+        borderColor: C.accent,
+        backgroundColor: C.accent,
     },
     featureList: {
         gap: 6,
@@ -1597,11 +1598,11 @@ const styles = StyleSheet.create({
         gap: 8,
     },
     featureText: {
-        color: '#e2e8f0',
+        color: C.soft,
         fontSize: 13,
     },
     linkText: {
-        color: '#c4b5fd',
+        color: C.lilac,
         fontSize: 13,
         textDecorationLine: 'underline',
     },
@@ -1622,10 +1623,10 @@ const styles = StyleSheet.create({
         borderRadius: 14,
         marginTop: 16,
         borderWidth: 1,
-        borderColor: 'rgba(253, 230, 138, 0.35)',
+        borderColor: A('gold', 35),
     },
     upsellTitle: {
-        color: '#ffffff',
+        color: C.onAccent,
         fontSize: 14,
         fontWeight: '800',
     },
@@ -1638,14 +1639,14 @@ const styles = StyleSheet.create({
         borderRadius: 18,
         padding: 18,
         borderWidth: 1,
-        borderColor: 'rgba(167, 139, 250, 0.3)',
+        borderColor: A('violet', 30),
         marginBottom: 20,
     },
     badgeMonthlyFormula: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
-        backgroundColor: 'rgba(251, 191, 36, 0.15)',
+        backgroundColor: A('amber', 15),
         paddingHorizontal: 10,
         paddingVertical: 4,
         borderRadius: 20,
@@ -1653,7 +1654,7 @@ const styles = StyleSheet.create({
         marginBottom: 12,
     },
     badgeMonthlyFormulaText: {
-        color: '#fbbf24',
+        color: C.amber,
         fontSize: 10,
         fontWeight: '800',
         letterSpacing: 0.8,
@@ -1667,18 +1668,18 @@ const styles = StyleSheet.create({
         width: 44,
         height: 44,
         borderRadius: 12,
-        backgroundColor: 'rgba(139, 92, 246, 0.2)',
+        backgroundColor: A('accent', 20),
         alignItems: 'center',
         justifyContent: 'center',
     },
     summaryTitle: {
         fontSize: 16,
         fontWeight: '700',
-        color: '#ffffff',
+        color: C.strong,
     },
     summaryDesc: {
         fontSize: 12,
-        color: '#94a3b8',
+        color: C.muted,
         marginTop: 2,
     },
     priceContainer: {
@@ -1687,11 +1688,11 @@ const styles = StyleSheet.create({
     priceValue: {
         fontSize: 22,
         fontWeight: '800',
-        color: '#ffffff',
+        color: C.strong,
     },
     priceCurrency: {
         fontSize: 11,
-        color: '#a78bfa',
+        color: C.violet,
     },
     priceEquivBox: {
         flexDirection: 'row',
@@ -1700,16 +1701,16 @@ const styles = StyleSheet.create({
         marginTop: 12,
         paddingTop: 12,
         borderTopWidth: 1,
-        borderTopColor: 'rgba(255, 255, 255, 0.08)',
+        borderTopColor: A('ink', 8),
     },
     priceEquivText: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 12,
     },
     sectionTitle: {
         fontSize: 14,
         fontWeight: '700',
-        color: '#ffffff',
+        color: C.strong,
         marginBottom: 10,
     },
     countryDropdown: {
@@ -1718,10 +1719,10 @@ const styles = StyleSheet.create({
         gap: 12,
         paddingHorizontal: 16,
         paddingVertical: 14,
-        backgroundColor: 'rgba(15, 23, 42, 0.7)',
+        backgroundColor: A('panel', 70),
         borderRadius: 14,
         borderWidth: 1,
-        borderColor: 'rgba(167, 139, 250, 0.35)',
+        borderColor: A('violet', 35),
     },
     countryDropdownText: {
         flex: 1,
@@ -1731,12 +1732,12 @@ const styles = StyleSheet.create({
         fontSize: 22,
     },
     countryDropdownName: {
-        color: '#ffffff',
+        color: C.strong,
         fontSize: 15,
         fontWeight: '700',
     },
     countryDialCode: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 12,
     },
     paymentChoiceRow: {
@@ -1754,20 +1755,20 @@ const styles = StyleSheet.create({
         paddingHorizontal: 10,
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.1)',
-        backgroundColor: 'rgba(15, 23, 42, 0.65)',
+        borderColor: A('ink', 10),
+        backgroundColor: A('panel', 65),
     },
     paymentChoiceActive: {
-        borderColor: 'rgba(167, 139, 250, 0.55)',
-        backgroundColor: 'rgba(139, 92, 246, 0.18)',
+        borderColor: A('violet', 55),
+        backgroundColor: A('accent', 18),
     },
     paymentChoiceText: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 13,
         fontWeight: '600',
     },
     paymentChoiceTextActive: {
-        color: '#ffffff',
+        color: C.strong,
     },
     countryPickerOverlay: {
         flex: 1,
@@ -1781,10 +1782,10 @@ const styles = StyleSheet.create({
         maxWidth: 480,
         maxHeight: '82%',
         padding: 20,
-        backgroundColor: '#0f172a',
+        backgroundColor: C.panel,
         borderRadius: 22,
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.12)',
+        borderColor: A('ink', 12),
     },
     countryPickerHeader: {
         flexDirection: 'row',
@@ -1794,12 +1795,12 @@ const styles = StyleSheet.create({
         marginBottom: 18,
     },
     countryPickerTitle: {
-        color: '#ffffff',
+        color: C.strong,
         fontSize: 18,
         fontWeight: '800',
     },
     countryPickerSubtitle: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 12,
         marginTop: 4,
     },
@@ -1808,7 +1809,7 @@ const styles = StyleSheet.create({
         height: 36,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+        backgroundColor: A('ink', 8),
         borderRadius: 18,
     },
     countrySearchBox: {
@@ -1817,7 +1818,7 @@ const styles = StyleSheet.create({
         gap: 10,
         paddingHorizontal: 13,
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.12)',
+        borderColor: A('ink', 12),
         borderRadius: 12,
         backgroundColor: 'rgba(2, 6, 23, 0.45)',
         marginBottom: 12,
@@ -1826,7 +1827,7 @@ const styles = StyleSheet.create({
         flex: 1,
         minHeight: 46,
         minWidth: 0,
-        color: '#ffffff',
+        color: C.strong,
         fontSize: 16,
     },
     countryOptionsList: {
@@ -1850,8 +1851,8 @@ const styles = StyleSheet.create({
         borderColor: 'transparent',
     },
     countryOptionActive: {
-        backgroundColor: 'rgba(139, 92, 246, 0.16)',
-        borderColor: 'rgba(167, 139, 250, 0.45)',
+        backgroundColor: A('accent', 16),
+        borderColor: A('violet', 45),
     },
     countryOptionFlag: {
         fontSize: 23,
@@ -1861,16 +1862,16 @@ const styles = StyleSheet.create({
         gap: 3,
     },
     countryOptionName: {
-        color: '#f8fafc',
+        color: C.text,
         fontSize: 14,
         fontWeight: '700',
     },
     countryOptionDial: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 12,
     },
     countryNoResults: {
-        color: '#94a3b8',
+        color: C.muted,
         textAlign: 'center',
         paddingVertical: 24,
     },
@@ -1887,15 +1888,15 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 10,
         padding: 12,
-        backgroundColor: 'rgba(15, 23, 42, 0.7)',
+        backgroundColor: A('panel', 70),
         borderRadius: 14,
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.1)',
+        borderColor: A('ink', 10),
         position: 'relative',
     },
     operatorCardActive: {
-        backgroundColor: 'rgba(139, 92, 246, 0.2)',
-        borderColor: '#8b5cf6',
+        backgroundColor: A('accent', 20),
+        borderColor: C.accent,
     },
     operatorBadge: {
         width: 34,
@@ -1909,20 +1910,20 @@ const styles = StyleSheet.create({
         fontWeight: '800',
     },
     operatorName: {
-        color: '#cbd5e1',
+        color: C.slate,
         fontSize: 13,
         fontWeight: '600',
         flex: 1,
     },
     operatorNameActive: {
-        color: '#ffffff',
+        color: C.strong,
         fontWeight: '700',
     },
     operatorCheckCircle: {
         width: 18,
         height: 18,
         borderRadius: 9,
-        backgroundColor: '#8b5cf6',
+        backgroundColor: C.accent,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -1930,7 +1931,7 @@ const styles = StyleSheet.create({
         marginTop: 6,
     },
     fieldLabel: {
-        color: '#cbd5e1',
+        color: C.slate,
         fontSize: 13,
         fontWeight: '600',
         marginBottom: 8,
@@ -1938,28 +1939,28 @@ const styles = StyleSheet.create({
     inputBox: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: 'rgba(15, 23, 42, 0.8)',
+        backgroundColor: A('panel', 80),
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.12)',
+        borderColor: A('ink', 12),
         paddingHorizontal: 14,
         height: 48,
     },
     prefixText: {
-        color: '#a78bfa',
+        color: C.violet,
         fontWeight: '700',
         fontSize: 14,
         marginRight: 8,
     },
     fieldInput: {
         flex: 1,
-        color: '#ffffff',
+        color: C.strong,
         fontSize: 16,
         height: '100%',
         minWidth: 0,
     },
     helpText: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 11,
         marginTop: 6,
         lineHeight: 16,
@@ -1976,7 +1977,7 @@ const styles = StyleSheet.create({
         marginTop: 16,
     },
     errorText: {
-        color: '#f87171',
+        color: C.danger,
         fontSize: 12,
         flex: 1,
     },
@@ -1994,11 +1995,11 @@ const styles = StyleSheet.create({
         marginTop: 12,
         borderRadius: 14,
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.14)',
-        backgroundColor: 'rgba(15, 23, 42, 0.65)',
+        borderColor: A('ink', 14),
+        backgroundColor: A('panel', 65),
     },
     secondaryButtonText: {
-        color: '#cbd5e1',
+        color: C.slate,
         fontSize: 14,
         fontWeight: '700',
     },
@@ -2010,8 +2011,8 @@ const styles = StyleSheet.create({
         padding: 16,
         borderRadius: 16,
         borderWidth: 1,
-        borderColor: 'rgba(251, 191, 36, 0.35)',
-        backgroundColor: 'rgba(30, 27, 75, 0.75)',
+        borderColor: A('amber', 35),
+        backgroundColor: A('deep', 75),
         marginBottom: 20,
     },
     recapPrice: {
@@ -2035,7 +2036,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 20,
     },
     payButtonText: {
-        color: '#ffffff',
+        color: C.onAccent,
         fontSize: 15,
         fontWeight: '700',
     },
@@ -2046,20 +2047,20 @@ const styles = StyleSheet.create({
     },
     statusCard: {
         width: '100%',
-        backgroundColor: '#0f172a',
+        backgroundColor: C.panel,
         borderRadius: 22,
         padding: 24,
         alignItems: 'center',
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.12)',
+        borderColor: A('ink', 12),
     },
     modalIconRing: {
         width: 64,
         height: 64,
         borderRadius: 32,
-        backgroundColor: 'rgba(16, 185, 129, 0.15)',
+        backgroundColor: A('green', 15),
         borderWidth: 1,
-        borderColor: 'rgba(16, 185, 129, 0.35)',
+        borderColor: A('green', 35),
         alignItems: 'center',
         justifyContent: 'center',
         marginBottom: 16,
@@ -2068,22 +2069,22 @@ const styles = StyleSheet.create({
         width: 64,
         height: 64,
         borderRadius: 32,
-        backgroundColor: 'rgba(16, 185, 129, 0.15)',
+        backgroundColor: A('green', 15),
         borderWidth: 1,
-        borderColor: 'rgba(16, 185, 129, 0.35)',
+        borderColor: A('green', 35),
         alignItems: 'center',
         justifyContent: 'center',
         marginBottom: 16,
     },
     issuedCodeValue: {
-        color: '#ffffff',
+        color: C.strong,
         fontSize: 22,
         fontWeight: '800',
         letterSpacing: 1,
         marginTop: 16,
     },
     issuedCodeExpiry: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 12,
         marginTop: 6,
     },
@@ -2096,18 +2097,18 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 7,
-        backgroundColor: '#4f46e5',
+        backgroundColor: C.indigo,
         borderRadius: 10,
         paddingHorizontal: 14,
         paddingVertical: 10,
     },
     issuedCodeActionText: {
-        color: '#ffffff',
+        color: C.onAccent,
         fontSize: 13,
         fontWeight: '700',
     },
     codeFeedback: {
-        color: '#a7f3d0',
+        color: C.successText2,
         fontSize: 12,
         marginTop: 12,
     },
@@ -2117,26 +2118,26 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 8,
-        backgroundColor: '#059669',
+        backgroundColor: C.greenDeep,
         borderRadius: 12,
         paddingVertical: 13,
         marginTop: 20,
     },
     continueButtonText: {
-        color: '#ffffff',
+        color: C.onAccent,
         fontSize: 14,
         fontWeight: '700',
     },
     modalTitle: {
         fontSize: 18,
         fontWeight: '800',
-        color: '#ffffff',
+        color: C.strong,
         textAlign: 'center',
         marginBottom: 8,
     },
     modalSub: {
         fontSize: 13,
-        color: '#94a3b8',
+        color: C.muted,
         textAlign: 'center',
         lineHeight: 18,
     },
@@ -2171,7 +2172,7 @@ const styles = StyleSheet.create({
         paddingVertical: 13,
     },
     directAccessText: {
-        color: '#ffffff',
+        color: C.onAccent,
         fontSize: 14,
         fontWeight: '700',
     },

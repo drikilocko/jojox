@@ -5,7 +5,7 @@ const STYLE_ID = 'jojo-slim-scrollbar';
 const CSS = `
 * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+    scrollbar-color: var(--jj-scroll, rgba(255, 255, 255, 0.22)) transparent;
 }
 *::-webkit-scrollbar {
     width: 4px;
@@ -17,15 +17,15 @@ const CSS = `
     background: transparent;
 }
 *::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.16);
+    background: var(--jj-scroll, rgba(255, 255, 255, 0.16));
     border-radius: 999px;
     min-height: 24px;
 }
 *:hover::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.3);
+    background: var(--jj-scroll-hover, rgba(255, 255, 255, 0.3));
 }
 *::-webkit-scrollbar-thumb:active {
-    background: rgba(255, 255, 255, 0.45);
+    background: var(--jj-scroll-active, rgba(255, 255, 255, 0.45));
 }
 *::-webkit-scrollbar-button {
     display: none;

@@ -3,6 +3,7 @@ import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LocalizedText as Text, useLanguage } from '../../context/LanguageContext';
+import { C, A } from '../social/theme';
 
 interface PlanTeaserProps {
     onSelect: (plan: 'standard' | 'premium' | 'custom') => void;
@@ -78,8 +79,8 @@ export const PlanTeaser: React.FC<PlanTeaserProps> = ({ onSelect, isWide }) => {
                     >
                         <LinearGradient
                             colors={plan.highlighted
-                                ? ['rgba(139, 92, 246, 0.32)', 'rgba(15, 23, 42, 0.92)']
-                                : ['rgba(30, 41, 59, 0.7)', 'rgba(15, 23, 42, 0.92)']}
+                                ? [A('accent', 32), A('panel', 92)]
+                                : [A('panel2', 70), A('panel', 92)]}
                             start={{ x: 0, y: 0 }}
                             end={{ x: 1, y: 1 }}
                             style={[styles.card, plan.highlighted && styles.cardHighlighted]}
@@ -92,7 +93,7 @@ export const PlanTeaser: React.FC<PlanTeaserProps> = ({ onSelect, isWide }) => {
                                         <Feather
                                             name={plan.key === 'standard' ? 'film' : 'user-check'}
                                             size={16}
-                                            color="#c4b5fd"
+                                            color={C.lilac}
                                         />
                                     )}
                                 </View>
@@ -111,7 +112,7 @@ export const PlanTeaser: React.FC<PlanTeaserProps> = ({ onSelect, isWide }) => {
 
                             {plan.features.map((feature) => (
                                 <View key={feature} style={styles.featureRow}>
-                                    <Feather name="check" size={13} color={plan.highlighted ? '#c4b5fd' : '#10b981'} />
+                                    <Feather name="check" size={13} color={plan.highlighted ? C.lilac : C.green} />
                                     <Text style={styles.featureText}>{feature}</Text>
                                 </View>
                             ))}
@@ -122,7 +123,7 @@ export const PlanTeaser: React.FC<PlanTeaserProps> = ({ onSelect, isWide }) => {
                                         ? (en ? 'Make a request' : 'Faire une demande')
                                         : (en ? 'Choose this plan' : 'Choisir cette formule')}
                                 </Text>
-                                <Feather name="arrow-right" size={14} color={plan.highlighted ? '#ffffff' : '#a78bfa'} />
+                                <Feather name="arrow-right" size={14} color={plan.highlighted ? C.strong : C.violet} />
                             </View>
                         </LinearGradient>
                     </TouchableOpacity>
@@ -137,14 +138,14 @@ const styles = StyleSheet.create({
         width: '100%',
     },
     eyebrow: {
-        color: '#a78bfa',
+        color: C.violet,
         fontSize: 11,
         fontWeight: '700',
         letterSpacing: 2,
         marginBottom: 6,
     },
     title: {
-        color: '#ffffff',
+        color: C.strong,
         fontSize: 22,
         fontWeight: '800',
         marginBottom: 16,
@@ -171,11 +172,11 @@ const styles = StyleSheet.create({
         flex: 1,
         borderRadius: 18,
         borderWidth: 1,
-        borderColor: 'rgba(148, 163, 184, 0.18)',
+        borderColor: A('line', 18),
         padding: 16,
     },
     cardHighlighted: {
-        borderColor: 'rgba(167, 139, 250, 0.75)',
+        borderColor: A('violet', 75),
     },
     cardHeader: {
         flexDirection: 'row',
@@ -186,30 +187,30 @@ const styles = StyleSheet.create({
         width: 32,
         height: 32,
         borderRadius: 10,
-        backgroundColor: 'rgba(139, 92, 246, 0.15)',
+        backgroundColor: A('accent', 15),
         alignItems: 'center',
         justifyContent: 'center',
     },
     planIconHighlighted: {
-        backgroundColor: '#8b5cf6',
+        backgroundColor: C.accent,
     },
     planName: {
-        color: '#ffffff',
+        color: C.strong,
         fontSize: 16,
         fontWeight: '700',
         flexShrink: 1,
     },
     recommendedBadge: {
         marginLeft: 'auto',
-        backgroundColor: 'rgba(139, 92, 246, 0.25)',
-        borderColor: 'rgba(196, 181, 253, 0.5)',
+        backgroundColor: A('accent', 25),
+        borderColor: A('lilac', 50),
         borderWidth: 1,
         borderRadius: 999,
         paddingHorizontal: 9,
         paddingVertical: 3,
     },
     recommendedText: {
-        color: '#ede9fe',
+        color: C.paleText,
         fontSize: 10,
         fontWeight: '700',
     },
@@ -221,7 +222,7 @@ const styles = StyleSheet.create({
         marginBottom: 10,
     },
     price: {
-        color: '#ffffff',
+        color: C.strong,
         fontSize: 24,
         fontWeight: '800',
     },
@@ -229,7 +230,7 @@ const styles = StyleSheet.create({
         fontSize: 20,
     },
     period: {
-        color: '#94a3b8',
+        color: C.muted,
         fontSize: 13,
         fontWeight: '600',
         marginBottom: 3,
@@ -241,7 +242,7 @@ const styles = StyleSheet.create({
         marginTop: 5,
     },
     featureText: {
-        color: '#cbd5e1',
+        color: C.slate,
         fontSize: 13,
         fontWeight: '500',
         flexShrink: 1,
@@ -254,11 +255,11 @@ const styles = StyleSheet.create({
         paddingTop: 14,
     },
     cardCta: {
-        color: '#a78bfa',
+        color: C.violet,
         fontSize: 13,
         fontWeight: '700',
     },
     cardCtaHighlighted: {
-        color: '#ffffff',
+        color: C.strong,
     },
 });

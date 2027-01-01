@@ -19,7 +19,7 @@ import { FeedVideo, formatCount, timeAgo } from '../../lib/social';
 import { CreatorAvatar } from '../../components/social/Avatar';
 import { HeartBurst, LockedOverlay, useTaps } from '../../components/social/PostMedia';
 import { WebVideo } from '../../components/social/WebVideo';
-import { C } from '../../components/social/theme';
+import { A, C } from '../../components/social/theme';
 
 interface ReelProps {
     video: FeedVideo;
@@ -27,9 +27,10 @@ interface ReelProps {
     active: boolean;
     muted: boolean;
     onToggleMute: () => void;
+    onOpenCreator?: () => void;
 }
 
-const Reel: React.FC<ReelProps> = ({ video, height, active, muted, onToggleMute }) => {
+const Reel: React.FC<ReelProps> = ({ video, height, active, muted, onToggleMute, onOpenCreator }) => {
     const { language } = useLanguage();
     const en = language === 'en';
     const { like, save, view, openComments, creator } = useSocial();
@@ -101,7 +102,7 @@ const Reel: React.FC<ReelProps> = ({ video, height, active, muted, onToggleMute 
                             <MaterialCommunityIcons
                                 name={video.savedByMe ? 'bookmark' : 'bookmark-outline'}
                                 size={30}
-                                color={video.savedByMe ? C.gold : '#ffffff'}
+                                color={video.savedByMe ? C.mediaGold : '#ffffff'}
                             />
                         </TouchableOpacity>
                         {playable && (
@@ -113,14 +114,14 @@ const Reel: React.FC<ReelProps> = ({ video, height, active, muted, onToggleMute 
                 )}
 
                 <View style={styles.info} pointerEvents="box-none">
-                    <TouchableOpacity style={styles.author} onPress={() => setTab('jojo')} activeOpacity={0.8}>
+                    <TouchableOpacity style={styles.author} onPress={onOpenCreator ?? (() => setTab('jojo'))} activeOpacity={0.8}>
                         <CreatorAvatar uri={creator.avatarUrl} size={32} />
                         <Text style={styles.authorName}>{creator.username}</Text>
                         <MaterialCommunityIcons name="star-four-points" size={12} color={C.gold} />
                         <Text style={styles.authorTime}>· {timeAgo(video.createdAt, language, true)}</Text>
                         {video.visibility !== 'public' && (
                             <View style={[styles.chip, video.visibility === 'premium' && styles.chipPremium]}>
-                                <Text style={[styles.chipText, video.visibility === 'premium' && { color: '#1c1917' }]}>
+                                <Text style={[styles.chipText, video.visibility === 'premium' && { color: C.onGold }]}>
                                     {video.visibility === 'premium' ? 'Premium' : en ? 'Members' : 'Membres'}
                                 </Text>
                             </View>
@@ -137,7 +138,7 @@ const Reel: React.FC<ReelProps> = ({ video, height, active, muted, onToggleMute 
     );
 };
 
-export const ReelsScreen: React.FC = () => {
+export const ReelsScreen: React.FC<{ onOpenCreator?: () => void }> = ({ onOpenCreator }) => {
     const { language } = useLanguage();
     const { videos: posts, loading } = useSocial();
     // Reels play videos only; photos stay in the feed and on the profile.
@@ -176,6 +177,7 @@ export const ReelsScreen: React.FC = () => {
                             active={index === active}
                             muted={muted}
                             onToggleMute={() => setMuted((value) => !value)}
+                            onOpenCreator={onOpenCreator}
                         />
                     ))}
                 </ScrollView>
@@ -269,7 +271,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 8,
         paddingVertical: 2,
         borderRadius: 999,
-        backgroundColor: 'rgba(139, 92, 246, 0.85)',
+        backgroundColor: A('accent', 85),
     },
     chipPremium: {
         backgroundColor: C.gold,
@@ -299,7 +301,7 @@ const styles = StyleSheet.create({
         textShadowRadius: 6,
     },
     empty: {
-        color: C.muted,
+        color: '#94a3b8',
         fontSize: 14,
         textAlign: 'center',
         marginTop: 80,

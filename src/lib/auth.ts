@@ -40,6 +40,7 @@ export type AuthErrorKind =
     | 'weak-password'
     | 'rate-limited'
     | 'network'
+    | 'underage'
     | 'other';
 
 export class AuthFailure extends Error {
@@ -79,6 +80,10 @@ const classifyAuthError = (error: unknown): AuthFailure => {
 export const authErrorText = (error: unknown, en: boolean): string => {
     const failure = error instanceof AuthFailure ? error : classifyAuthError(error);
     switch (failure.kind) {
+        case 'underage':
+            return en
+                ? 'Access denied. You must be 18 or older to create an account.'
+                : 'Accès refusé. Vous devez avoir 18 ans ou plus pour créer un compte.';
         case 'invalid-credentials':
             return en ? 'Wrong email or password.' : 'E-mail ou mot de passe incorrect.';
         case 'email-not-confirmed':
@@ -111,16 +116,22 @@ export async function signUpWithEmail(params: {
     email: string;
     password: string;
     username: string;
+    /** 'YYYY-MM-DD'; the database refuses sign-ups without an 18+ birth date. */
+    birthdate: string;
 }): Promise<{ needsConfirmation: boolean }> {
     if (isDemoMode()) return { needsConfirmation: false };
     const { data, error } = await supabase.auth.signUp({
         email: params.email.trim(),
         password: params.password,
         options: {
-            data: { username: params.username },
+            data: { username: params.username, birthdate: params.birthdate },
             emailRedirectTo: siteOrigin(),
         },
     });
+    // The age trigger surfaces as this generic Supabase error.
+    if (error && getErrorMessage(error).toLowerCase().includes('database error saving new user')) {
+        throw new AuthFailure('underage', getErrorMessage(error));
+    }
     if (error) throw classifyAuthError(error);
     // With confirmation on, an existing email comes back as a user without identities.
     if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {

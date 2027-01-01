@@ -23,10 +23,10 @@ export const Avatar: React.FC<AvatarProps> = ({ uri, source, name, size, ring })
         <Image source={image} style={{ width: inner, height: inner, borderRadius: inner / 2, backgroundColor: C.raised }} />
     ) : (
         <LinearGradient
-            colors={['#4c1d95', '#1e1b4b']}
+            colors={[C.mediaFrom, C.mediaTo]}
             style={{ width: inner, height: inner, borderRadius: inner / 2, alignItems: 'center', justifyContent: 'center' }}
         >
-            <Text style={{ color: C.lilac, fontSize: inner * 0.42, fontWeight: '800' }}>{initialsOf(name)}</Text>
+            <Text style={{ color: C.mediaAccent, fontSize: inner * 0.42, fontWeight: '800' }}>{initialsOf(name)}</Text>
         </LinearGradient>
     );
 

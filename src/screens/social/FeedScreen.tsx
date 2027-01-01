@@ -9,7 +9,7 @@ import { StoriesRow } from '../../components/social/StoriesRow';
 import { BlockedNotice, UpsellBanner } from '../../components/social/Banners';
 import { C, FEED_MAX_WIDTH } from '../../components/social/theme';
 
-export const FeedScreen: React.FC<{ header?: React.ReactNode }> = ({ header }) => {
+export const FeedScreen: React.FC<{ header?: React.ReactNode; onOpenCreator?: () => void }> = ({ header, onOpenCreator }) => {
     const { language } = useLanguage();
     const en = language === 'en';
     const { videos, loading, error, refresh } = useSocial();
@@ -42,7 +42,7 @@ export const FeedScreen: React.FC<{ header?: React.ReactNode }> = ({ header }) =
                 ) : (
                     <>
                         {videos.map((video) => (
-                            <FeedPost key={video.id} video={video} onOpenCreator={() => setTab('jojo')} />
+                            <FeedPost key={video.id} video={video} onOpenCreator={onOpenCreator ?? (() => setTab('jojo'))} />
                         ))}
                         <View style={styles.end}>
                             <Feather name="check-circle" size={26} color={C.violet} />
