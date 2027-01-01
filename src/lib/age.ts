@@ -1,4 +1,5 @@
-// Adults only (18+). The refusal is remembered per browser; demo mode stores nothing.
+// Adults only (18+). A refusal is never remembered: someone who picked a wrong
+// answer or date can go back and correct it. Only "Oui" is stored; demo mode stores nothing.
 import { Platform } from 'react-native';
 import { isDemoMode } from './demo';
 
@@ -28,13 +29,32 @@ const write = (key: string) => {
     }
 };
 
-export const isAgeDenied = (): boolean => read(DENIED_KEY);
-export const isSiteDenied = (): boolean => read(DENIED_KEY) && read(DENIED_SITE_KEY);
+const remove = (key: string) => {
+    try {
+        storage()?.removeItem(key);
+    } catch {
+        // ignore
+    }
+};
+
+/** Clears a refusal saved by an older version of the site. */
+const clearDenial = () => {
+    remove(DENIED_KEY);
+    remove(DENIED_SITE_KEY);
+};
+
+export const isAgeDenied = (): boolean => {
+    clearDenial();
+    return false;
+};
+export const isSiteDenied = (): boolean => {
+    clearDenial();
+    return false;
+};
 export const isAgeConfirmed = (): boolean => read(OK_KEY);
 export const confirmAge = () => write(OK_KEY);
-export const denyAge = (wholeSite: boolean) => {
-    write(DENIED_KEY);
-    if (wholeSite) write(DENIED_SITE_KEY);
+export const denyAge = (_wholeSite: boolean) => {
+    clearDenial();
 };
 
 /** 'YYYY-MM-DD' when the three parts form a real past date, else null. */

@@ -109,7 +109,7 @@ const AppFrame: React.FC<{ admin: boolean }> = ({ admin }) => {
     return (
         <SafeAreaView style={styles.safeArea}>
             <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} backgroundColor={colors.bg} />
-            {blocked ? <AccessDenied /> : <MainNavigator />}
+            {blocked ? <AccessDenied site onRetry={() => setDenied(false)} /> : <MainNavigator />}
             {!blocked && <Onboarding languageOnly={admin} onDenied={() => setDenied(true)} />}
         </SafeAreaView>
     );

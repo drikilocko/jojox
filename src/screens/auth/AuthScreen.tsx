@@ -135,7 +135,7 @@ export const AuthScreen: React.FC = () => {
         const born = isoBirthdate(birthdate.day, birthdate.month, birthdate.year);
         if (!born) throw new Error(en ? 'Enter your date of birth.' : 'Indiquez votre date de naissance.');
         if (ageOn(born) < MIN_AGE) {
-            // No second try with another date, and no account is requested.
+            // No account is requested; the refusal screen lets them correct the date.
             denyAge(false);
             setAgeDenied(true);
             return;
@@ -226,7 +226,7 @@ export const AuthScreen: React.FC = () => {
     }
 
     const signup = mode === 'signup';
-    if (signup && ageDenied) return <AccessDenied onHome={() => navigateTo('gate')} />;
+    if (signup && ageDenied) return <AccessDenied onRetry={() => setAgeDenied(false)} onHome={() => navigateTo('gate')} />;
     return (
         <AuthFrame onBack={() => navigateTo('gate')}>
             <Text style={styles.title}>{signup ? (en ? 'Create your account' : 'Créez votre compte') : (en ? 'Welcome back' : 'Bon retour')}</Text>
