@@ -6,14 +6,15 @@ import { LocalizedText as Text, useLanguage } from '../../context/LanguageContex
 import { C, A } from '../social/theme';
 import { fx } from '../social/motion';
 import { TYPE } from '../social/type';
+import { formatPlanPrice, PLAN_ORDER, PLANS, PlanId } from '../../lib/plans';
 
 interface PlanTeaserProps {
-    onSelect: (plan: 'standard' | 'premium' | 'custom') => void;
+    onSelect: (plan: PlanId) => void;
     isWide: boolean;
 }
 
 interface PlanInfo {
-    key: 'standard' | 'premium' | 'custom';
+    key: PlanId;
     name: string;
     price: string;
     period: string;
@@ -29,44 +30,23 @@ export const PlanTeaser: React.FC<PlanTeaserProps> = ({ onSelect, isWide }) => {
     const { language } = useLanguage();
     const en = language === 'en';
 
-    const plans: PlanInfo[] = [
-        {
-            key: 'standard',
-            name: 'Standard',
-            price: en ? '$50' : '30 500 FCFA',
-            period: en ? '/ month' : '/ mois',
-            features: en
-                ? ['The full VIP library', 'Private messages with Jojo', '30-day access']
-                : ['Toute la bibliothèque VIP', 'Messages privés avec Jojo', 'Accès 30 jours'],
-            highlighted: false,
-        },
-        {
-            key: 'premium',
-            name: 'Premium',
-            price: en ? '$82' : '50 000 FCFA',
-            period: en ? '/ month' : '/ mois',
-            features: en
-                ? ['Everything in Standard', 'Unlocks Premium videos']
-                : ['Tout le Standard', 'Débloque les vidéos Premium'],
-            highlighted: true,
-        },
-        {
-            key: 'custom',
-            name: en ? 'Custom' : 'Sur mesure',
-            price: en ? 'On request' : 'Sur demande',
-            period: '',
-            features: en
-                ? ['Personal services', 'Tailored to your request']
-                : ['Services personnels', 'Adapté à votre demande'],
-            highlighted: false,
-        },
-    ];
+    const plans: PlanInfo[] = PLAN_ORDER.map((key) => {
+        const plan = PLANS[key];
+        return {
+            key,
+            name: plan.name[language],
+            price: formatPlanPrice(plan, language),
+            period: plan.priceXof === null ? '' : en ? '/ month' : '/ mois',
+            features: plan.features[language],
+            highlighted: key === 'premium',
+        };
+    });
 
     return (
         <View style={styles.section}>
             <Text style={styles.eyebrow}>{en ? 'PLANS' : 'FORMULES'}</Text>
             <Text style={[styles.title, isWide && styles.titleWide]}>
-                {en ? 'Choose how far you want to go' : 'Choisissez jusqu’où vous voulez aller'}
+                {en ? 'Compare the plans' : 'Comparez les formules'}
             </Text>
 
             <View style={[styles.grid, isWide && styles.gridWide]}>

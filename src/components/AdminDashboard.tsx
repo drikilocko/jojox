@@ -67,12 +67,12 @@ const demoStats = (): VipStats => {
             expiresAt: new Date(expiresAt).toISOString(),
             active: expiresAt > now,
             plan: premium ? 'premium' as const : 'standard' as const,
-            amountXof: premium ? 50000 : 30500,
+            amountXof: premium ? 50000 : 30000,
             username: ['awa.k', 'kofi_228', 'yao.officiel', 'mariam.d', 'sena.b'][index % 5],
         };
     });
     return {
-        priceXof: 30500,
+        priceXof: 30000,
         premiumPriceXof: 50000,
         activePremium: 4,
         openRequests: 2,
@@ -83,15 +83,15 @@ const demoStats = (): VipStats => {
         paidTotal: 14,
         paidThisMonth: 8,
         paidLast7Days: 6,
-        revenueTotalXof: 10 * 30500 + 4 * 50000,
-        revenueThisMonthXof: 5 * 30500 + 3 * 50000,
+        revenueTotalXof: 10 * 30000 + 4 * 50000,
+        revenueThisMonthXof: 5 * 30000 + 3 * 50000,
         codesUnused: 0,
         codesUsed: 0,
         recentPayments: payments,
     };
 };
 
-/** Same rate as the payment screen: the 30,500 FCFA pass is shown as $50. */
+/** Same rate as the payment screen: the 30,000 FCFA pass is shown as about $49.18. */
 const XOF_PER_USD = 610;
 
 /** Amounts are stored in FCFA; English shows them in USD, French in FCFA. `short` uses compact notation (244 k). */
@@ -153,7 +153,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ language, demo =
     const [requestsError, setRequestsError] = useState<string | null>(null);
 
     const amountOf = (payment: RecentPayment) =>
-        payment.amountXof ?? (payment.plan === 'premium' ? stats?.premiumPriceXof ?? 50000 : stats?.priceXof ?? 30500);
+        payment.amountXof ?? (payment.plan === 'premium' ? stats?.premiumPriceXof ?? 50000 : stats?.priceXof ?? 30000);
 
     const openRequests = async () => {
         setRequestsOpen(true);

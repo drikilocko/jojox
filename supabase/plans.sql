@@ -1,4 +1,4 @@
--- VIP plans: Standard (30,500 XOF), Premium (50,000 XOF) and custom requests.
+-- VIP plans: Standard (30,000 XOF), Premium (50,000 XOF) and custom requests.
 -- Run in the Supabase SQL Editor after schema.sql and video-library.sql, then
 -- run admin-dashboard.sql. Safe to run again.
 --

@@ -118,10 +118,16 @@ create table if not exists public.vip_payments (
     user_id uuid not null references auth.users(id) on delete cascade,
     plan text not null check (plan in ('standard', 'premium')),
     amount_xof integer not null check (amount_xof > 0),
+    duration_months integer not null default 1,
     status text not null default 'pending' check (status in ('pending', 'completed', 'failed')),
     created_at timestamptz not null default now(),
     completed_at timestamptz
 );
+
+alter table public.vip_payments add column if not exists duration_months integer not null default 1;
+alter table public.vip_payments drop constraint if exists vip_payments_duration_months_check;
+alter table public.vip_payments
+    add constraint vip_payments_duration_months_check check (duration_months between 1 and 100);
 
 create index if not exists vip_payments_user_idx on public.vip_payments (user_id, created_at desc);
 create index if not exists vip_payments_completed_idx on public.vip_payments (completed_at desc) where status = 'completed';
@@ -135,7 +141,12 @@ grant select, insert, update on table public.vip_payments to service_role;
 -- else. Returns {orderId, userId, plan, amountXof, status}, or null when the
 -- order does not exist and p_create is false (status checks never create).
 drop function if exists public.register_vip_payment(text, uuid);
-create or replace function public.register_vip_payment(p_order_id text, p_user_id uuid, p_create boolean default true)
+create or replace function public.register_vip_payment(
+    p_order_id text,
+    p_user_id uuid,
+    p_create boolean,
+    p_months integer
+)
 returns jsonb
 language plpgsql
 security definer
@@ -151,11 +162,20 @@ begin
     if p_user_id is null then
         raise exception 'Sign-in required' using errcode = '42501';
     end if;
+    if p_months is null or p_months < 1 or p_months > 100 then
+        raise exception 'Subscription duration must be between 1 and 100 months' using errcode = '22023';
+    end if;
     order_plan := case when p_order_id like 'PREM-%' then 'premium' else 'standard' end;
 
     if p_create then
-        insert into public.vip_payments (order_id, user_id, plan, amount_xof)
-        values (p_order_id, p_user_id, order_plan, case when order_plan = 'premium' then 50000 else 30500 end)
+        insert into public.vip_payments (order_id, user_id, plan, amount_xof, duration_months)
+        values (
+            p_order_id,
+            p_user_id,
+            order_plan,
+            (case when order_plan = 'premium' then 50000 else 30000 end) * p_months,
+            p_months
+        )
         on conflict (order_id) do nothing;
     end if;
 
@@ -168,13 +188,29 @@ begin
         'userId', pay.user_id,
         'plan', pay.plan,
         'amountXof', pay.amount_xof,
+        'durationMonths', pay.duration_months,
         'status', pay.status
     );
 end;
 $$;
 
+create or replace function public.register_vip_payment(
+    p_order_id text,
+    p_user_id uuid,
+    p_create boolean default true
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $$
+    select public.register_vip_payment(p_order_id, p_user_id, p_create, 1);
+$$;
+
 revoke all on function public.register_vip_payment(text, uuid, boolean) from public, anon, authenticated;
 grant execute on function public.register_vip_payment(text, uuid, boolean) to service_role;
+revoke all on function public.register_vip_payment(text, uuid, boolean, integer) from public, anon, authenticated;
+grant execute on function public.register_vip_payment(text, uuid, boolean, integer) to service_role;
 
 -- Service role only: called once SasPay confirmed the payment. Idempotent.
 create or replace function public.activate_vip_subscription(p_order_id text)
@@ -202,12 +238,17 @@ begin
     where order_id = p_order_id;
 
     insert into public.vip_subscriptions as s (user_id, plan, expires_at, updated_at)
-    values (pay.user_id, pay.plan, pg_catalog.now() + interval '30 days', pg_catalog.now())
+    values (
+        pay.user_id,
+        pay.plan,
+        pg_catalog.now() + interval '30 days' * pay.duration_months,
+        pg_catalog.now()
+    )
     on conflict (user_id) do update
     set expires_at = case
             when s.plan = excluded.plan and s.expires_at > pg_catalog.now()
-                then s.expires_at + interval '30 days'
-            else pg_catalog.now() + interval '30 days'
+                then s.expires_at + interval '30 days' * pay.duration_months
+            else pg_catalog.now() + interval '30 days' * pay.duration_months
         end,
         plan = excluded.plan,
         updated_at = pg_catalog.now()
@@ -1021,7 +1062,7 @@ security definer
 set search_path = ''
 as $$
 declare
-    price_xof constant integer := 30500;
+    price_xof constant integer := 30000;
     premium_xof constant integer := 50000;
     month_start timestamptz := pg_catalog.date_trunc('month', pg_catalog.now());
     result jsonb;

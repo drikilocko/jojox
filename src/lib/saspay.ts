@@ -5,6 +5,36 @@
 import { supabasePublishableKey, supabaseUrl } from './supabase';
 import { getAccessToken } from './auth';
 import { demoApi, isDemoMode } from './demo';
+import { SASPAY_SUPPORTED_COUNTRY_CODES } from './saspayCountries';
+
+const DEMO_COUNTRY_CURRENCIES: Record<string, string> = {
+    TG: 'XOF',
+    ZM: 'ZMW',
+    CD: 'CDF',
+    US: 'USD',
+    UG: 'UGX',
+    TZ: 'TZS',
+    SN: 'XOF',
+    SL: 'SLE',
+    RW: 'RWF',
+    NG: 'NGN',
+    NE: 'XOF',
+    MZ: 'MZN',
+    MW: 'MWK',
+    ML: 'XOF',
+    KE: 'KES',
+    IN: 'INR',
+    GN: 'GNF',
+    GM: 'GMD',
+    GH: 'GHS',
+    GA: 'XAF',
+    CM: 'XAF',
+    CI: 'XOF',
+    CG: 'XAF',
+    CA: 'CAD',
+    BJ: 'XOF',
+    BF: 'XOF',
+};
 
 export interface SasPayInitiateResult {
     success: boolean;
@@ -20,6 +50,7 @@ export interface SasPayHostedCheckoutResult {
     success: boolean;
     sessionId?: string;
     checkoutUrl?: string | null;
+    amountXOF?: number;
     error?: string;
 }
 
@@ -84,6 +115,7 @@ async function callEdgeFunction(
 /** Starts a direct SasPay mobile-money payment for the VIP pass. */
 export async function initiateSasPayPayment(params: {
     orderId: string;
+    months: number;
     network: string;
     paymentPhone: string;
     otp?: string;
@@ -110,6 +142,7 @@ export async function initiateSasPayPayment(params: {
 /** Creates a hosted SasPay session for payment methods outside the phone-push form. */
 export async function createSasPayHostedCheckout(params: {
     orderId: string;
+    months: number;
     country: string;
     customerName: string;
     customerEmail: string;
@@ -119,6 +152,7 @@ export async function createSasPayHostedCheckout(params: {
     if (
         typeof data?.sessionId !== 'string'
         || (data.checkoutUrl !== null && typeof data.checkoutUrl !== 'string')
+        || typeof data.amountXOF !== 'number'
     ) {
         return { success: false, error: 'Le service de paiement a renvoyé une réponse invalide.' };
     }
@@ -127,6 +161,7 @@ export async function createSasPayHostedCheckout(params: {
         success: true,
         sessionId: data.sessionId,
         checkoutUrl: typeof data.checkoutUrl === 'string' ? data.checkoutUrl : null,
+        amountXOF: data.amountXOF,
     };
 }
 
@@ -165,10 +200,11 @@ export async function getAvailablePaymentCountries(): Promise<{
 export async function checkSasPayPaymentStatus(
     paymentId: string,
     orderId: string,
-    kind: 'checkout' | 'softpay' = 'softpay'
+    kind: 'checkout' | 'softpay' = 'softpay',
+    months = 1
 ): Promise<SasPayStatusResult> {
     const action = kind === 'checkout' ? 'check-checkout-session' : 'check-status';
-    const { data, error } = await callEdgeFunction({ action, paymentId, orderId });
+    const { data, error } = await callEdgeFunction({ action, paymentId, orderId, months });
     if (error) return { success: false, error };
 
     const status = data?.status;
@@ -243,18 +279,26 @@ let demoChecks = 0;
 function demoCheckout(body: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: string | null }> {
     const orderId = typeof body.orderId === 'string' ? body.orderId : '';
     const plan = orderId.startsWith('PREM-') ? 'premium' : 'standard';
+    const months = typeof body.months === 'number' ? body.months : 1;
+    const amountXOF = (plan === 'premium' ? 50000 : 30000) * months;
     let data: Record<string, unknown>;
     if (body.action === 'list-countries') {
-        data = { countries: ['TG', 'SN', 'CI', 'BF', 'ML', 'BJ'].map((isoCode) => ({ isoCode, name: isoCode, currency: 'XOF' })) };
+        data = {
+            countries: SASPAY_SUPPORTED_COUNTRY_CODES.map((isoCode) => ({
+                isoCode,
+                name: isoCode,
+                currency: DEMO_COUNTRY_CURRENCIES[isoCode],
+            })),
+        };
     } else if (body.action === 'create-hosted-vip-checkout') {
         demoChecks = 0;
-        data = { sessionId: 'demo-session', checkoutUrl: null };
+        data = { sessionId: 'demo-session', checkoutUrl: null, amountXOF };
     } else if (body.action === 'check-status' || body.action === 'check-checkout-session') {
         demoChecks += 1;
-        data = demoChecks >= 2 ? { status: 'completed', ...demoApi.activate(plan) } : { status: 'pending' };
+        data = demoChecks >= 2 ? { status: 'completed', ...demoApi.activate(plan, months) } : { status: 'pending' };
     } else {
         demoChecks = 0;
-        data = { paymentId: 'demo-payment', amountXOF: plan === 'premium' ? 50000 : 30500, message: 'demo', instructions: [] };
+        data = { paymentId: 'demo-payment', amountXOF, message: 'demo', instructions: [] };
     }
     return new Promise((resolve) => setTimeout(() => resolve({ data, error: null }), 400));
 }

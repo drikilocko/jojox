@@ -24,7 +24,7 @@ import {
     initiateSasPayPayment,
     submitCustomRequest,
 } from '../lib/saspay';
-import { PLANS, PLAN_ORDER, PlanId, PaidPlanId, formatPlanPrice, planForOrderId } from '../lib/plans';
+import { MAX_PLAN_MONTHS, MIN_PLAN_MONTHS, PLANS, PLAN_ORDER, PlanId, PaidPlanId, formatPlanPrice, planForOrderId } from '../lib/plans';
 import {
     clearPendingSasPayPayment,
     getPendingSasPayPayment,
@@ -33,11 +33,13 @@ import {
     savePendingSasPayPayment,
 } from '../lib/access';
 import { activePlan } from '../lib/social';
+import { SASPAY_SUPPORTED_COUNTRY_CODES } from '../lib/saspayCountries';
 import { PAYMENT_BG_IMAGE } from '../data/media';
 import { TYPE } from '../components/social/type';
 import { TopProgressBar } from '../components/TopProgressBar';
 import { PaymentStep, StepIndicator } from '../components/payment/StepIndicator';
 import { C, A } from '../components/social/theme';
+import { PlanDurationModal } from '../components/payment/PlanDurationModal';
 
 interface CountryConfig {
     id: string;
@@ -63,7 +65,7 @@ const COUNTRIES: CountryConfig[] = [
         id: 'TG', name: 'Togo', flag: '🇹🇬', dialCode: '+228', phonePlaceholder: '90 12 34 56',
         minDigits: 8, maxDigits: 8,
         operators: [
-            { key: 'togocel', name: 'T-Money', short: 'TM', color: '#eab308', textColor: '#000' },
+            { key: 'togocel', name: 'Togocel · Mixx Togo', short: 'TM', color: '#eab308', textColor: '#000' },
             { key: 'moov_tg', name: 'Moov Flooz', short: 'FL', color: '#3b82f6', textColor: '#fff' },
         ],
     },
@@ -72,7 +74,6 @@ const COUNTRIES: CountryConfig[] = [
         minDigits: 9, maxDigits: 9,
         operators: [
             { key: 'orange_sn', name: 'Orange Money', short: 'OM', color: '#f97316' },
-            { key: 'wave_sn', name: 'Wave Sénégal', short: 'WV', color: '#06b6d4' },
             { key: 'freemoney_sn', name: 'Free Money', short: 'FR', color: '#ef4444' },
         ],
     },
@@ -86,7 +87,6 @@ const COUNTRIES: CountryConfig[] = [
             },
             { key: 'mtn_ci', name: 'MTN MoMo', short: 'MTN', color: '#eab308', textColor: '#000' },
             { key: 'moov_ci', name: 'Moov Money', short: 'MV', color: '#3b82f6' },
-            { key: 'wave_ci', name: 'Wave', short: 'WV', color: '#06b6d4' },
         ],
     },
     {
@@ -117,7 +117,39 @@ const COUNTRIES: CountryConfig[] = [
             { key: 'celtiis_bj', name: 'Celtiis Cash', short: 'CE', color: '#22c55e' },
         ],
     },
+    ...([
+        ['ZM', 'Zambie', '🇿🇲'],
+        ['CD', 'Congo-Kinshasa', '🇨🇩'],
+        ['US', 'États-Unis', '🇺🇸'],
+        ['UG', 'Ouganda', '🇺🇬'],
+        ['TZ', 'Tanzanie', '🇹🇿'],
+        ['SL', 'Sierra Leone', '🇸🇱'],
+        ['RW', 'Rwanda', '🇷🇼'],
+        ['NG', 'Nigeria', '🇳🇬'],
+        ['NE', 'Niger', '🇳🇪'],
+        ['MZ', 'Mozambique', '🇲🇿'],
+        ['MW', 'Malawi', '🇲🇼'],
+        ['KE', 'Kenya', '🇰🇪'],
+        ['IN', 'Inde', '🇮🇳'],
+        ['GN', 'Guinée', '🇬🇳'],
+        ['GM', 'Gambie', '🇬🇲'],
+        ['GH', 'Ghana', '🇬🇭'],
+        ['GA', 'Gabon', '🇬🇦'],
+        ['CM', 'Cameroun', '🇨🇲'],
+        ['CG', 'Congo-Brazzaville', '🇨🇬'],
+        ['CA', 'Canada', '🇨🇦'],
+    ] as const).map(([id, name, flag]) => ({
+        id,
+        name,
+        flag,
+        dialCode: '',
+        phonePlaceholder: '',
+        minDigits: 0,
+        maxDigits: 0,
+        operators: [],
+    })),
 ];
+const SUPPORTED_COUNTRY_CODE_SET = new Set<string>(SASPAY_SUPPORTED_COUNTRY_CODES);
 
 const normalizeCountrySearch = (value: string): string =>
     value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -133,14 +165,17 @@ export const QuickPaymentScreen: React.FC = () => {
     const { width: windowWidth } = useWindowDimensions();
     const stackPlans = windowWidth < 520;
 
-    // Formules : Standard 30 500 XOF, Premium 50 000 XOF (prélevés en FCFA), Sur mesure sur demande.
+    // Formules : Standard 30 000 XOF, Premium 50 000 XOF (prélevés en FCFA), Sur mesure sur demande.
     // Affichées en USD en anglais, en FCFA en français.
     const numberLocale = language === 'en' ? 'en-US' : 'fr-FR';
     const paidPlan: PaidPlanId = selectedPlan === 'premium' ? 'premium' : 'standard';
     const planInfo = PLANS[paidPlan];
-    const priceFCFA = planInfo.priceXof ?? 30500;
-    const priceUsd = planInfo.priceUsd ?? 50;
-    const newOrderId = () => `${planInfo.orderPrefix}-${Date.now()}`;
+    const [selectedMonths, setSelectedMonths] = useState(1);
+    const [currentOrderMonths, setCurrentOrderMonths] = useState<number | null>(null);
+    const [durationModalPlan, setDurationModalPlan] = useState<PaidPlanId | null>(null);
+    const [durationDraftMonths, setDurationDraftMonths] = useState(1);
+    const priceFCFA = (planInfo.priceXof ?? 30000) * selectedMonths;
+    const newOrderId = (plan: PaidPlanId) => `${plan === 'premium' ? 'PREM' : 'PASS'}-${Date.now()}`;
 
     const [customName, setCustomName] = useState(account?.username ?? '');
     const [customContact, setCustomContact] = useState(account?.email ?? '');
@@ -201,15 +236,36 @@ export const QuickPaymentScreen: React.FC = () => {
     useEffect(() => {
         let mounted = true;
         getPendingSasPayPayment(uid)
-            .then((pendingPayment) => {
-                if (!mounted || !pendingPayment) return;
+            .then(async (pendingPayment) => {
+                if (!mounted) return;
+                if (!pendingPayment) {
+                    if (selectedPlan !== 'custom') {
+                        setDurationDraftMonths(selectedMonths);
+                        setDurationModalPlan(selectedPlan === 'premium' ? 'premium' : 'standard');
+                    }
+                    return;
+                }
+                const pendingPlan = planForOrderId(pendingPayment.orderId);
+                if (
+                    !pendingPlan
+                    || pendingPayment.unitPriceXof !== PLANS[pendingPlan].priceXof
+                ) {
+                    await clearPendingSasPayPayment();
+                    if (selectedPlan !== 'custom') {
+                        setDurationDraftMonths(selectedMonths);
+                        setDurationModalPlan(selectedPlan === 'premium' ? 'premium' : 'standard');
+                    }
+                    return;
+                }
                 setCurrentPaymentId(pendingPayment.paymentId);
                 setCurrentOrderId(pendingPayment.orderId);
-                const pendingPlan = planForOrderId(pendingPayment.orderId);
-                if (pendingPlan) setPaymentPlan(pendingPlan);
+                setCurrentOrderMonths(pendingPayment.months);
+                setSelectedMonths(pendingPayment.months ?? 1);
+                setPaymentPlan(pendingPlan);
                 setCurrentPaymentKind(pendingPayment.kind);
                 setCheckoutUrl(pendingPayment.checkoutUrl);
                 showWaiting();
+                return;
             })
             .catch((storageError: unknown) => {
                 console.error('Unable to resume pending SasPay payment.', storageError);
@@ -230,8 +286,13 @@ export const QuickPaymentScreen: React.FC = () => {
                     setCountryError(result.error || 'Impossible de charger la liste des pays.');
                     return;
                 }
-                const activeCountryCodes = new Set(result.countries.map((country) => country.isoCode));
-                const supportedCountries = COUNTRIES.filter((country) => activeCountryCodes.has(country.id));
+                const activeCountries = new Map(result.countries.map((country) => [country.isoCode, country]));
+                const supportedCountries = COUNTRIES.filter((country) =>
+                    SUPPORTED_COUNTRY_CODE_SET.has(country.id) && activeCountries.has(country.id)
+                ).map((country) => ({
+                    ...country,
+                    currency: activeCountries.get(country.id)?.currency ?? country.currency,
+                }));
                 if (supportedCountries.length === 0) {
                     setAvailableCountries([]);
                     setCountryError('Aucun pays avec un paiement Mobile Money intégré n’est disponible.');
@@ -272,6 +333,7 @@ export const QuickPaymentScreen: React.FC = () => {
         setWaitingForPayment(false);
         setCurrentPaymentId(null);
         setCurrentOrderId(null);
+        setCurrentOrderMonths(null);
         setCurrentPaymentKind('softpay');
         setCheckoutUrl(null);
         setPaymentInstructions([]);
@@ -300,7 +362,12 @@ export const QuickPaymentScreen: React.FC = () => {
         verificationInProgress.current = true;
         setVerifying(true);
         try {
-            const res = await checkSasPayPaymentStatus(paymentId, orderId, currentPaymentKind);
+            const res = await checkSasPayPaymentStatus(
+                paymentId,
+                orderId,
+                currentPaymentKind,
+                currentOrderMonths ?? selectedMonths
+            );
             if (!res.success) {
                 setErrorMessage(res.error || 'Impossible de vérifier le paiement auprès du service de paiement.');
                 return;
@@ -368,11 +435,10 @@ export const QuickPaymentScreen: React.FC = () => {
         }
     };
 
-    // A pending payment for another plan is dropped when the visitor picks a new plan.
-    const pendingIsForSelectedPlan = () => planForOrderId(currentOrderId) === paidPlan;
+    const pendingIsForSelectedPlan = () =>
+        planForOrderId(currentOrderId) === paidPlan && currentOrderMonths === selectedMonths;
 
     const handleSelectPlan = async (plan: PlanId) => {
-        if (plan === selectedPlan) return;
         if (plan === 'standard' && premiumActive) {
             setErrorMessage(en
                 ? 'Your Premium plan is active: it already includes everything in Standard.'
@@ -380,8 +446,13 @@ export const QuickPaymentScreen: React.FC = () => {
             return;
         }
         setErrorMessage(null);
+        if (plan !== 'custom') {
+            setDurationDraftMonths(plan === selectedPlan ? selectedMonths : 1);
+            setDurationModalPlan(plan);
+            return;
+        }
         setPaymentPlan(plan);
-        if (currentOrderId && planForOrderId(currentOrderId) !== plan) {
+        if (currentOrderId) {
             try {
                 await resetPendingPayment();
             } catch (resetError: unknown) {
@@ -390,10 +461,32 @@ export const QuickPaymentScreen: React.FC = () => {
         }
     };
 
+    const confirmDurationSelection = async () => {
+        if (!durationModalPlan) return;
+        const plan = durationModalPlan;
+        const months = Math.max(MIN_PLAN_MONTHS, Math.min(MAX_PLAN_MONTHS, durationDraftMonths));
+        setPaymentPlan(plan);
+        setSelectedMonths(months);
+        setDurationModalPlan(null);
+        setStep(2);
+        if (currentOrderId && (
+            planForOrderId(currentOrderId) !== plan
+            || currentOrderMonths !== months
+        )) {
+            try {
+                await resetPendingPayment();
+            } catch (resetError: unknown) {
+                console.error('Unable to clear the pending payment.', resetError);
+                setErrorMessage('Impossible de réinitialiser le paiement en attente. Réessayez.');
+            }
+        }
+    };
+
     const handlePayment = async () => {
         setErrorMessage(null);
         if (currentPaymentId && currentOrderId && pendingIsForSelectedPlan()) {
             showWaiting();
+            if (checkoutUrl) await openCheckoutUrl(checkoutUrl);
             return;
         }
 
@@ -419,16 +512,24 @@ export const QuickPaymentScreen: React.FC = () => {
 
         try {
             const pendingOrder = await getPendingSasPayOrder(uid);
-            const orderId = currentPaymentKind === 'softpay' && currentOrderId && pendingIsForSelectedPlan()
+            const orderId = currentPaymentKind === 'softpay'
+                && currentPaymentId
+                && currentOrderId
+                && pendingIsForSelectedPlan()
                 ? currentOrderId
-                : pendingOrder?.kind === 'softpay' && planForOrderId(pendingOrder.orderId) === paidPlan
+                : pendingOrder?.kind === 'softpay'
+                    && planForOrderId(pendingOrder.orderId) === paidPlan
+                    && pendingOrder.months === selectedMonths
+                    && pendingOrder.unitPriceXof === planInfo.priceXof
                     ? pendingOrder.orderId
-                    : newOrderId();
-            await savePendingSasPayOrderId(uid, orderId, 'softpay');
+                    : newOrderId(paidPlan);
+            await savePendingSasPayOrderId(uid, orderId, 'softpay', selectedMonths, planInfo.priceXof);
             setCurrentOrderId(orderId);
+            setCurrentOrderMonths(selectedMonths);
             setCurrentPaymentKind('softpay');
             const result = await initiateSasPayPayment({
                 orderId,
+                months: selectedMonths,
                 network: selectedOperatorKey,
                 paymentPhone: cleanDigits,
                 ...(selectedOperator?.otpHint ? { otp: cleanOtp } : {}),
@@ -438,6 +539,11 @@ export const QuickPaymentScreen: React.FC = () => {
                 setErrorMessage(result.error || 'Erreur lors de l’envoi de la demande de paiement.');
                 return;
             }
+            if (result.amountXOF !== priceFCFA) {
+                await resetPendingPayment();
+                setErrorMessage('Le montant confirmé par le serveur ne correspond pas au total affiché. Aucun paiement n’a été ouvert.');
+                return;
+            }
 
             const url = result.checkoutUrl ?? null;
             await savePendingSasPayPayment(uid, {
@@ -445,6 +551,8 @@ export const QuickPaymentScreen: React.FC = () => {
                 orderId,
                 checkoutUrl: url,
                 kind: 'softpay',
+                months: selectedMonths,
+                unitPriceXof: planInfo.priceXof,
             });
             setCurrentPaymentId(result.paymentId);
             setCurrentOrderId(orderId);
@@ -468,6 +576,7 @@ export const QuickPaymentScreen: React.FC = () => {
         setErrorMessage(null);
         if (currentPaymentId && currentOrderId && pendingIsForSelectedPlan()) {
             showWaiting();
+            if (checkoutUrl) await openCheckoutUrl(checkoutUrl);
             return;
         }
 
@@ -487,23 +596,36 @@ export const QuickPaymentScreen: React.FC = () => {
         setLoading(true);
         try {
             const pendingOrder = await getPendingSasPayOrder(uid);
-            const orderId = currentPaymentKind === 'checkout' && currentOrderId && pendingIsForSelectedPlan()
+            const orderId = currentPaymentKind === 'checkout'
+                && currentPaymentId
+                && currentOrderId
+                && pendingIsForSelectedPlan()
                 ? currentOrderId
-                : pendingOrder?.kind === 'checkout' && planForOrderId(pendingOrder.orderId) === paidPlan
+                : pendingOrder?.kind === 'checkout'
+                    && planForOrderId(pendingOrder.orderId) === paidPlan
+                    && pendingOrder.months === selectedMonths
+                    && pendingOrder.unitPriceXof === planInfo.priceXof
                     ? pendingOrder.orderId
-                    : newOrderId();
-            await savePendingSasPayOrderId(uid, orderId, 'checkout');
+                    : newOrderId(paidPlan);
+            await savePendingSasPayOrderId(uid, orderId, 'checkout', selectedMonths, planInfo.priceXof);
             setCurrentOrderId(orderId);
+            setCurrentOrderMonths(selectedMonths);
             setCurrentPaymentKind('checkout');
 
             const result = await createSasPayHostedCheckout({
                 orderId,
+                months: selectedMonths,
                 country: selectedCountryId,
                 customerName: normalizedName,
                 customerEmail: normalizedEmail,
             });
             if (!result.success || !result.sessionId) {
                 setErrorMessage(result.error || 'Impossible de créer la session de paiement.');
+                return;
+            }
+            if (result.amountXOF !== priceFCFA) {
+                await resetPendingPayment();
+                setErrorMessage('Le montant confirmé par le serveur ne correspond pas au total affiché. Aucune page de paiement n’a été ouverte.');
                 return;
             }
 
@@ -513,6 +635,8 @@ export const QuickPaymentScreen: React.FC = () => {
                 orderId,
                 checkoutUrl: url,
                 kind: 'checkout',
+                months: selectedMonths,
+                unitPriceXof: planInfo.priceXof,
             });
             setCurrentPaymentId(result.sessionId);
             setCurrentOrderId(orderId);
@@ -663,8 +787,8 @@ export const QuickPaymentScreen: React.FC = () => {
                                 <Feather name="check-circle" size={15} color={C.success} />
                                 <Text style={styles.currentPlanText}>
                                     {en
-                                        ? `Current plan: ${PLANS[currentPlan].name.en}, until ${new Date(account.expiresAt).toLocaleDateString(numberLocale)}. Renewing the same plan adds 30 days; switching plan starts a new 30-day period today.`
-                                        : `Formule actuelle : ${PLANS[currentPlan].name.fr}, jusqu’au ${new Date(account.expiresAt).toLocaleDateString(numberLocale)}. Renouveler la même formule ajoute 30 jours ; changer de formule démarre 30 nouveaux jours aujourd’hui.`}
+                                            ? `Current plan: ${PLANS[currentPlan].name.en}, until ${new Date(account.expiresAt).toLocaleDateString(numberLocale)}. Renewing adds ${selectedMonths * 30} days; switching plans starts that duration today.`
+                                            : `Formule actuelle : ${PLANS[currentPlan].name.fr}, jusqu’au ${new Date(account.expiresAt).toLocaleDateString(numberLocale)}. Renouveler ajoute ${selectedMonths * 30} jours ; changer de formule démarre cette durée aujourd’hui.`}
                                 </Text>
                             </View>
                         )}
@@ -743,10 +867,20 @@ export const QuickPaymentScreen: React.FC = () => {
                                     <Text style={styles.summaryDesc}>
                                         {selectedPlan === 'custom'
                                             ? en ? 'Tell us what you want, we reply to you directly.' : 'Dites-nous ce que vous voulez, on vous répond directement.'
-                                            : en ? 'Valid 30 days • No commitment' : 'Valable 30 jours • Sans engagement'}
+                                            : en
+                                                ? `${selectedMonths} ${selectedMonths === 1 ? 'month' : 'months'} • ${selectedMonths * 30} days of access`
+                                                : `${selectedMonths} mois • ${selectedMonths * 30} jours d’accès`}
                                     </Text>
                                 </View>
                             </View>
+                            {selectedPlan !== 'custom' && (
+                                <View style={styles.durationSummaryRow}>
+                                    <Text style={styles.durationSummaryLabel}>{en ? 'Total to pay' : 'Total à payer'}</Text>
+                                    <Text style={styles.durationSummaryPrice}>
+                                        {formatPlanPrice(PLANS[paidPlan], language, selectedMonths)}
+                                    </Text>
+                                </View>
+                            )}
                             <View style={styles.featureList}>
                                 {PLANS[selectedPlan].features[language].map((feature) => (
                                     <View key={feature} style={styles.featureRow}>
@@ -759,7 +893,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                 <View style={styles.priceEquivBox}>
                                     <Feather name="info" size={13} color={C.muted} />
                                     <Text style={styles.priceEquivText}>
-                                        {`Charged as ${priceFCFA.toLocaleString(numberLocale)} CFA francs per month via Mobile Money`}
+                                        {`Total: ${priceFCFA.toLocaleString(numberLocale)} CFA francs for ${selectedMonths} ${selectedMonths === 1 ? 'month' : 'months'} via Mobile Money`}
                                     </Text>
                                 </View>
                             )}
@@ -868,11 +1002,13 @@ export const QuickPaymentScreen: React.FC = () => {
                             <View style={{ flex: 1 }}>
                                 <Text style={styles.summaryTitle}>{planTitle}</Text>
                                 <Text style={styles.summaryDesc}>
-                                    {en ? 'Valid 30 days • No commitment' : 'Valable 30 jours • Sans engagement'}
+                                    {en
+                                        ? `${selectedMonths} ${selectedMonths === 1 ? 'month' : 'months'} • ${selectedMonths * 30} days of access`
+                                        : `${selectedMonths} mois • ${selectedMonths * 30} jours d’accès`}
                                 </Text>
                             </View>
                             <View style={styles.recapPrice}>
-                                <Text style={styles.priceValue}>{formatPlanPrice(PLANS[paidPlan], language)}</Text>
+                                <Text style={styles.priceValue}>{formatPlanPrice(PLANS[paidPlan], language, selectedMonths)}</Text>
                                 {en && (
                                     <Text style={styles.priceCurrency}>
                                         {`≈ ${priceFCFA.toLocaleString(numberLocale)} CFA francs`}
@@ -1035,8 +1171,8 @@ export const QuickPaymentScreen: React.FC = () => {
                                         <>
                                             <Text style={styles.payButtonText}>
                                                 {language === 'en'
-                                                    ? `Pay $${priceUsd} (≈ ${priceFCFA.toLocaleString(numberLocale)} CFA francs)`
-                                                    : `Payer ${priceFCFA.toLocaleString(numberLocale)} FCFA`}
+                                                        ? `Pay ${formatPlanPrice(PLANS[paidPlan], 'en', selectedMonths)} total`
+                                                        : `Payer ${priceFCFA.toLocaleString(numberLocale)} FCFA au total`}
                                             </Text>
                                             <Feather name="check-circle" size={20} color={C.onAccent} />
                                         </>
@@ -1078,8 +1214,8 @@ export const QuickPaymentScreen: React.FC = () => {
                                 </View>
                                 <Text style={styles.helpText}>
                                     {language === 'en'
-                                        ? 'Choose a payment method available in your country. The final amount and fees are shown before payment.'
-                                        : 'Choisissez un moyen disponible dans votre pays. Le montant final et les frais sont affichés avant paiement.'}
+                                        ? 'Our app adds no fee: it sends the displayed plan price. Your payment provider may charge its own fees.'
+                                        : 'Notre site n’ajoute aucun frais : le paiement est envoyé au prix affiché. Votre opérateur peut facturer ses propres frais.'}
                                 </Text>
                                 <TouchableOpacity
                                     style={[styles.directAccessButton, { marginTop: 10 }]}
@@ -1141,8 +1277,8 @@ export const QuickPaymentScreen: React.FC = () => {
                         </Text>
                         <Text style={styles.modalSub}>
                             {en
-                                ? `Your ${activated?.plan === 'premium' ? 'Premium' : 'Standard'} plan is active on your account${account?.username ? ` @${account.username}` : ''}. Sign in on any device to find it.`
-                                : `Votre formule ${activated?.plan === 'premium' ? 'Premium' : 'Standard'} est active sur votre compte${account?.username ? ` @${account.username}` : ''}. Connectez-vous sur n’importe quel appareil pour la retrouver.`}
+                            ? `Your ${activated?.plan === 'premium' ? 'Premium' : 'Standard'} plan is active for ${selectedMonths} ${selectedMonths === 1 ? 'month' : 'months'} on your account${account?.username ? ` @${account.username}` : ''}.`
+                            : `Votre formule ${activated?.plan === 'premium' ? 'Premium' : 'Standard'} est active pour ${selectedMonths} mois sur votre compte${account?.username ? ` @${account.username}` : ''}.`}
                         </Text>
                         {activated?.expiresAt && (
                             <Text style={styles.issuedCodeExpiry}>
@@ -1221,8 +1357,8 @@ export const QuickPaymentScreen: React.FC = () => {
                                     ? 'Complete your payment on the secure payment page, then return to the app.'
                                     : 'Finalisez le paiement sur la page sécurisée, puis revenez dans l’application.'
                                 : language === 'en'
-                                    ? `A payment request for ${priceFCFA.toLocaleString(numberLocale)} CFA francs is pending. Approve it on your phone.`
-                                    : `Une demande de ${priceFCFA.toLocaleString(numberLocale)} FCFA est en attente. Validez-la sur votre téléphone.`}
+                                    ? 'A payment request is pending. Approve it on your phone.'
+                                    : 'Une demande de paiement est en attente. Validez-la sur votre téléphone.'}
                         </Text>
                         {checkoutUrl ? (
                             <>
@@ -1400,6 +1536,15 @@ export const QuickPaymentScreen: React.FC = () => {
                     </View>
                 </View>
             </Modal>
+
+            <PlanDurationModal
+                visible={durationModalPlan !== null}
+                plan={durationModalPlan}
+                months={durationDraftMonths}
+                onChangeMonths={setDurationDraftMonths}
+                onCancel={() => setDurationModalPlan(null)}
+                onConfirm={() => { void confirmDurationSelection(); }}
+            />
 
         </ImageBackground>
     );
@@ -1681,6 +1826,25 @@ const styles = StyleSheet.create({
         fontSize: 12,
         color: C.muted,
         marginTop: 2,
+    },
+    durationSummaryRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginTop: 14,
+        paddingTop: 12,
+        borderTopWidth: 1,
+        borderTopColor: A('line', 20),
+    },
+    durationSummaryLabel: {
+        color: C.muted,
+        fontSize: 12,
+        fontWeight: '600',
+    },
+    durationSummaryPrice: {
+        color: C.strong,
+        fontSize: 17,
+        fontWeight: '800',
     },
     priceContainer: {
         alignItems: 'flex-end',

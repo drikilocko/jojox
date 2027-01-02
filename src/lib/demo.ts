@@ -229,10 +229,14 @@ export const demoApi = {
         return wait({ ...account });
     },
     uploadAvatar: (file: Blob) => wait(URL.createObjectURL(file)),
-    activate: (planValue: 'standard' | 'premium') => {
+    activate: (planValue: 'standard' | 'premium', months = 1) => {
         const current = getAccount();
         const base = current.plan === planValue && current.expiresAt ? Date.parse(current.expiresAt) : Date.now();
-        account = { ...current, plan: planValue, expiresAt: new Date(Math.max(base, Date.now()) + 30 * 86400000).toISOString() };
+        account = {
+            ...current,
+            plan: planValue,
+            expiresAt: new Date(Math.max(base, Date.now()) + 30 * months * 86400000).toISOString(),
+        };
         videos = null;
         return { plan: planValue, expiresAt: account.expiresAt as string };
     },

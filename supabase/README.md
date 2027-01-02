@@ -47,15 +47,23 @@ The VIP screen loads the active country list through the `saspay-checkout` Edge 
    - `SASPAY_API_BASE_URL`: defaults to `https://api.saspay.me/api/v1`. For tests, use `https://sandbox-api.saspay.me/api/v1` with a sandbox `sk_test_...` key. Never use a test key against the live URL.
    - `SASPAY_CUSTOMER_EMAIL`: receipt email supplied to SasPay; defaults to `vip@zonedepapy.com`.
 4. Production values are listed in `saspay.env.example`; add them under **Supabase → Edge Functions → Secrets**. Keep `SASPAY_SECRET_KEY` out of the app's `.env.local`.
-5. Deploy from the project root:
+5. Apply `update-vip-pricing-duration.sql` to the linked production database before deploying the duration-aware function:
 
    ```sh
-   supabase functions deploy saspay-checkout --no-verify-jwt
+   supabase db query --remote --file supabase/update-vip-pricing-duration.sql
+   ```
+
+6. Deploy from the project root:
+
+   ```sh
+   supabase functions deploy saspay-checkout --use-api --no-verify-jwt
    ```
 
 Members sign up with an email, a password and a username, then pay with SasPay to activate a Standard or Premium subscription on their account. Access codes are no longer used.
 
-The VIP pass costs 30,500 XOF (displayed as approximately 50 USD). The function validates the amount, currency, description, and order reference for direct Softpay payments; for hosted checkout, it also verifies the session is `PAID`, its transaction is `SUCCESS`, and the session details match the order. It then calls `activate_vip_subscription` with Supabase's server-side `SUPABASE_SERVICE_ROLE_KEY`. Never expose the service-role key in the app.
+Standard costs 30,000 XOF per 30-day period and Premium costs 50,000 XOF per period. Members choose 1–100 periods; the server calculates the exact total from the plan price and duration, and activates 30 days per period. The site adds no payment fee. The function validates the amount, currency, description, and order reference for direct Softpay payments; for hosted checkout, it also verifies the session is `PAID`, its transaction is `SUCCESS`, and the session details match the order. It then calls `activate_vip_subscription` with Supabase's server-side `SUPABASE_SERVICE_ROLE_KEY`. Never expose the service-role key in the app.
+
+The checkout country list and server-side checkout validation are restricted to the active SasPay countries in `../src/lib/saspayCountries.ts`. Crypto and International are not country codes and are not supported by the current country-based XOF checkout request.
 
 ## VIP video library and admin
 

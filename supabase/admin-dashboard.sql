@@ -8,7 +8,7 @@
 --
 -- A paid subscription is a vip_access_codes row with a payment_order_id: the
 -- saspay-checkout function issues one only after SasPay reports SUCCESS for
--- the exact price of its plan (Standard 30,500 XOF, Premium 50,000 XOF).
+-- the exact price of its plan (Standard 30,000 XOF, Premium 50,000 XOF).
 -- Rows without payment_order_id are manual access codes.
 -- Revenue is the gross amount paid by customers, before SasPay fees.
 
@@ -20,7 +20,7 @@ security definer
 set search_path = ''
 as $$
 declare
-    price_xof constant integer := 30500;
+    price_xof constant integer := 30000;
     premium_xof constant integer := 50000;
     month_start timestamptz := pg_catalog.date_trunc('month', pg_catalog.now());
     result jsonb;

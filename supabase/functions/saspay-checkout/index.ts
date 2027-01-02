@@ -6,24 +6,33 @@
 const DEFAULT_API_BASE_URL = 'https://api.saspay.me/api/v1';
 // Plans: the order id prefix decides the plan and its exact price.
 const PLANS = {
-    PASS: { plan: 'standard', amountXof: 30500, label: 'Pass Videos VIP 30 jours' },
+    PASS: { plan: 'standard', amountXof: 30000, label: 'Pass Videos VIP 30 jours' },
     PREM: { plan: 'premium', amountXof: 50000, label: 'Pass Videos Premium 30 jours' },
 } as const;
 type PlanPrefix = keyof typeof PLANS;
 const planFor = (orderId: string) => PLANS[orderId.slice(0, 4) as PlanPrefix];
-const amountFor = (orderId: string): number => planFor(orderId).amountXof;
+const MIN_PLAN_MONTHS = 1;
+const MAX_PLAN_MONTHS = 100;
+const isPlanMonths = (value: unknown): value is number =>
+    typeof value === 'number'
+    && Number.isInteger(value)
+    && value >= MIN_PLAN_MONTHS
+    && value <= MAX_PLAN_MONTHS;
+const amountFor = (orderId: string, months: number): number => planFor(orderId).amountXof * months;
 const CURRENCY = 'XOF';
+const ALLOWED_CHECKOUT_COUNTRIES = new Set([
+    'TG', 'ZM', 'CD', 'US', 'UG', 'TZ', 'SN', 'SL', 'RW', 'NG', 'NE', 'MZ', 'MW',
+    'ML', 'KE', 'IN', 'GN', 'GM', 'GH', 'GA', 'CM', 'CI', 'CG', 'CA', 'BJ', 'BF',
+]);
 
 const NETWORKS: Record<string, { country: string; dialCode: string; otpRequired?: boolean }> = {
     togocel:      { country: 'TG', dialCode: '228' },
     moov_tg:      { country: 'TG', dialCode: '228' },
     orange_sn:    { country: 'SN', dialCode: '221' },
-    wave_sn:      { country: 'SN', dialCode: '221' },
     freemoney_sn: { country: 'SN', dialCode: '221' },
     orange_ci:    { country: 'CI', dialCode: '225', otpRequired: true },
     mtn_ci:       { country: 'CI', dialCode: '225' },
     moov_ci:      { country: 'CI', dialCode: '225' },
-    wave_ci:      { country: 'CI', dialCode: '225' },
     orange_bf:    { country: 'BF', dialCode: '226', otpRequired: true },
     moov_bf:      { country: 'BF', dialCode: '226' },
     orange_ml:    { country: 'ML', dialCode: '223' },
@@ -49,7 +58,11 @@ const jsonResp = (body: Rec, status: number) =>
 const isRec = (value: unknown): value is Rec =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 const unwrapData = (body: unknown): unknown => isRec(body) && isRec(body.data) ? body.data : body;
-const descriptionFor = (orderId: string) => `${planFor(orderId).label} - Zone de Papy (${orderId})`;
+const descriptionFor = (orderId: string) =>
+    `Abonnement ${planFor(orderId).plan === 'premium' ? 'Premium' : 'Standard'} - Jojo`;
+const legacyDescriptionFor = (orderId: string) => `${planFor(orderId).label} - Zone de Papy (${orderId})`;
+const descriptionMatchesOrder = (description: unknown, orderId: string) =>
+    description === descriptionFor(orderId) || description === legacyDescriptionFor(orderId);
 const hideProviderName = (message: string): string =>
     message.replace(/\b(?:saspay\s+softpay|saspay|softpay)\b/gi, 'le service de paiement');
 
@@ -111,6 +124,7 @@ const handleListCountries = async (): Promise<Response> => {
             || country.is_active !== true
             || typeof country.iso_code !== 'string'
             || !/^[A-Z]{2}$/i.test(country.iso_code)
+            || !ALLOWED_CHECKOUT_COUNTRIES.has(country.iso_code.toUpperCase())
             || typeof country.name !== 'string'
             || typeof country.default_currency !== 'string'
         ) return [];
@@ -191,13 +205,45 @@ const callRpc = async (name: string, args: Rec): Promise<unknown> => {
  * it back (status checks). Returns null when the order belongs to someone else
  * or, for a check, does not exist.
  */
-const claimOrder = async (orderId: string, user: CallerUser, create: boolean): Promise<{ status: string } | null> => {
-    const result = await callRpc('register_vip_payment', { p_order_id: orderId, p_user_id: user.id, p_create: create });
+interface ClaimedOrder {
+    status: string;
+    amountXof: number;
+    durationMonths: number;
+    plan: 'standard' | 'premium';
+}
+
+const claimOrder = async (
+    orderId: string,
+    user: CallerUser,
+    create: boolean,
+    months = MIN_PLAN_MONTHS
+): Promise<ClaimedOrder | null> => {
+    const result = await callRpc('register_vip_payment', {
+        p_order_id: orderId,
+        p_user_id: user.id,
+        p_create: create,
+        p_months: months,
+    });
     if (result === null) return null;
-    if (!isRec(result) || typeof result.userId !== 'string' || typeof result.status !== 'string') {
+    if (
+        !isRec(result)
+        || typeof result.userId !== 'string'
+        || typeof result.status !== 'string'
+        || typeof result.amountXof !== 'number'
+        || !Number.isInteger(result.amountXof)
+        || !isPlanMonths(result.durationMonths)
+        || (result.plan !== 'standard' && result.plan !== 'premium')
+    ) {
         throw new Error('register_vip_payment returned an invalid response.');
     }
-    return result.userId === user.id ? { status: result.status } : null;
+    return result.userId === user.id
+        ? {
+            status: result.status,
+            amountXof: result.amountXof,
+            durationMonths: result.durationMonths,
+            plan: result.plan,
+        }
+        : null;
 };
 
 const activateSubscription = async (orderId: string): Promise<{ plan: string; expiresAt: string }> => {
@@ -252,9 +298,9 @@ const handleCheckStatus = async (payload: Rec, user: CallerUser): Promise<Respon
     if (status !== 'completed') return jsonResp({ status }, 200);
 
     if (
-        Number(transaction.requested_amount) !== amountFor(orderId)
+        Number(transaction.requested_amount) !== order.amountXof
         || transaction.currency !== CURRENCY
-        || transaction.description !== descriptionFor(orderId)
+        || !descriptionMatchesOrder(transaction.description, orderId)
     ) {
         console.error('SasPay payment does not match the VIP subscription.', { paymentId, orderId });
         return jsonResp({ error: 'Ce paiement ne correspond pas à cet abonnement.' }, 403);
@@ -264,9 +310,12 @@ const handleCheckStatus = async (payload: Rec, user: CallerUser): Promise<Respon
 };
 
 const handleInitiate = async (payload: Rec, user: CallerUser): Promise<Response> => {
-    const { orderId, network, paymentPhone, otp } = payload;
+    const { orderId, network, paymentPhone, otp, months } = payload;
     if (typeof orderId !== 'string' || !ORDER_ID_PATTERN.test(orderId)) {
         return jsonResp({ error: 'Référence de commande invalide.' }, 400);
+    }
+    if (!isPlanMonths(months)) {
+        return jsonResp({ error: 'Choisissez une durée de 1 à 100 mois.' }, 400);
     }
     if (typeof network !== 'string' || !NETWORKS[network]) {
         return jsonResp({ error: 'Opérateur non supporté.' }, 400);
@@ -283,17 +332,26 @@ const handleInitiate = async (payload: Rec, user: CallerUser): Promise<Response>
     if (selectedNetwork.otpRequired && !/^\d{4,8}$/.test(otpValue)) {
         return jsonResp({ error: 'Saisissez le code de paiement Orange Money obtenu par USSD.' }, 400);
     }
-    const order = await claimOrder(orderId, user, true);
+    const order = await claimOrder(orderId, user, true, months);
     if (!order) return jsonResp({ error: ORDER_FORBIDDEN }, 403);
+    if (order.durationMonths !== months || order.amountXof !== amountFor(orderId, months)) {
+        return jsonResp({ error: 'Cette commande ne correspond plus à la durée ou au tarif choisi. Recommencez la commande.' }, 409);
+    }
     if (order.status === 'completed') return await completedResponse(orderId);
 
     const body: Rec = {
-        amount: amountFor(orderId).toFixed(2),
+        amount: order.amountXof.toFixed(2),
         currency: CURRENCY,
         country: selectedNetwork.country,
         network,
         description: descriptionFor(orderId),
-        metadata: { order_id: orderId, purchase_type: 'subscription', plan: planFor(orderId).plan, user_id: user.id },
+        metadata: {
+            order_id: orderId,
+            purchase_type: 'subscription',
+            plan: planFor(orderId).plan,
+            duration_months: months,
+            user_id: user.id,
+        },
         customer: {
             email: user.email || Deno.env.get('SASPAY_CUSTOMER_EMAIL') || 'vip@zonedepapy.com',
             first_name: 'Client',
@@ -330,7 +388,7 @@ const handleInitiate = async (payload: Rec, user: CallerUser): Promise<Response>
         message: typeof data.message === 'string'
             ? hideProviderName(data.message)
             : 'Demande envoyée. Validez sur votre téléphone.',
-        amountXOF: amountFor(orderId),
+        amountXOF: order.amountXof,
         checkoutUrl: typeof data.checkout_url === 'string' && data.checkout_url.startsWith('https://')
             ? data.checkout_url
             : null,
@@ -342,8 +400,8 @@ const isSasPayCheckoutUrl = (value: unknown): value is string => {
     if (typeof value !== 'string') return false;
     try {
         const url = new URL(value);
-        const providerDomain = url.hostname === 'pay.saspay.me'
-            || url.hostname === 'sandbox-checkout.saspay.me';
+        const providerDomain = url.hostname === 'saspay.me'
+            || url.hostname.endsWith('.saspay.me');
         return url.protocol === 'https:'
             && url.username === ''
             && url.password === ''
@@ -354,16 +412,17 @@ const isSasPayCheckoutUrl = (value: unknown): value is string => {
     }
 };
 
-const sessionMatchesVipOrder = (session: Rec, orderId: string): boolean =>
-    Number(session.amount) === amountFor(orderId)
+const sessionMatchesVipOrder = (session: Rec, orderId: string, amountXof: number): boolean =>
+    Number(session.amount) === amountXof
     && session.currency === CURRENCY
-    && session.description === descriptionFor(orderId)
+    && descriptionMatchesOrder(session.description, orderId)
     && isRec(session.metadata)
     && session.metadata.order_id === orderId
     && session.metadata.purchase_type === 'vip_subscription';
 
 const findExistingSession = async (
     orderId: string,
+    amountXof: number,
     status: 'PENDING' | 'PAID'
 ): Promise<{ session: Rec | null; complete: boolean; error: string | null }> => {
     for (let page = 1; page <= SESSION_LIST_MAX_PAGES; page++) {
@@ -399,7 +458,7 @@ const findExistingSession = async (
     return { session: null, complete: false, error: 'La recherche des sessions de paiement a atteint sa limite.' };
 };
 
-const hostedSessionResponse = (session: Rec, status: 'pending' | 'paid'): Response => {
+const hostedSessionResponse = (session: Rec, status: 'pending' | 'paid', amountXof: number): Response => {
     if (typeof session.id !== 'string' || !PAYMENT_ID_PATTERN.test(session.id)) {
         return jsonResp({ error: 'Le service de paiement n’a pas retourné une référence de session valide.' }, 502);
     }
@@ -410,11 +469,13 @@ const hostedSessionResponse = (session: Rec, status: 'pending' | 'paid'): Respon
         sessionId: session.id,
         checkoutUrl: isSasPayCheckoutUrl(session.checkout_url) ? session.checkout_url : null,
         status,
+        amountXOF: amountXof,
     }, 200);
 };
 
 const handleCreateHostedVipCheckout = async (payload: Rec, user: CallerUser): Promise<Response> => {
     const orderId = payload.orderId;
+    const months = payload.months;
     const country = typeof payload.country === 'string' ? payload.country.trim().toUpperCase() : null;
     // The account email is used when available; the name defaults to the username.
     const customerName = (typeof payload.customerName === 'string' && payload.customerName.trim())
@@ -426,8 +487,11 @@ const handleCreateHostedVipCheckout = async (payload: Rec, user: CallerUser): Pr
     if (typeof orderId !== 'string' || !ORDER_ID_PATTERN.test(orderId)) {
         return jsonResp({ error: 'Référence de commande invalide.' }, 400);
     }
-    if (payload.country !== undefined && (!country || !/^[A-Z]{2}$/.test(country))) {
-        return jsonResp({ error: 'Choisissez un pays valide.' }, 400);
+    if (!isPlanMonths(months)) {
+        return jsonResp({ error: 'Choisissez une durée de 1 à 100 mois.' }, 400);
+    }
+    if (!country || !/^[A-Z]{2}$/.test(country) || !ALLOWED_CHECKOUT_COUNTRIES.has(country)) {
+        return jsonResp({ error: 'Choisissez un pays de paiement pris en charge.' }, 400);
     }
     if (!customerName || customerName.length > 120) {
         return jsonResp({ error: 'Saisissez un nom valide.' }, 400);
@@ -435,12 +499,15 @@ const handleCreateHostedVipCheckout = async (payload: Rec, user: CallerUser): Pr
     if (customerEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
         return jsonResp({ error: 'Saisissez une adresse e-mail valide.' }, 400);
     }
-    const order = await claimOrder(orderId, user, true);
+    const order = await claimOrder(orderId, user, true, months);
     if (!order) return jsonResp({ error: ORDER_FORBIDDEN }, 403);
+    if (order.durationMonths !== months || order.amountXof !== amountFor(orderId, months)) {
+        return jsonResp({ error: 'Cette commande ne correspond plus à la durée ou au tarif choisi. Recommencez la commande.' }, 409);
+    }
 
     // Both lookups run at the same time; a PAID session still takes priority over a PENDING one.
     const statuses = ['PAID', 'PENDING'] as const;
-    const lookups = await Promise.all(statuses.map((status) => findExistingSession(orderId, status)));
+    const lookups = await Promise.all(statuses.map((status) => findExistingSession(orderId, order.amountXof, status)));
     for (const [index, status] of statuses.entries()) {
         const existing = lookups[index];
         if (existing.error) return jsonResp({ error: existing.error }, 502);
@@ -448,22 +515,11 @@ const handleCreateHostedVipCheckout = async (payload: Rec, user: CallerUser): Pr
             return jsonResp({ error: 'Impossible de vérifier qu’aucune session de paiement en double n’existe.' }, 503);
         }
         if (existing.session) {
-            if (!sessionMatchesVipOrder(existing.session, orderId)) {
+            if (!sessionMatchesVipOrder(existing.session, orderId, order.amountXof)) {
                 console.error('SasPay hosted session does not match the VIP order.', { orderId });
                 return jsonResp({ error: 'La session existante ne correspond pas à cet abonnement.' }, 409);
             }
-            if (
-                status === 'PENDING'
-                && country !== null
-                && typeof existing.session.country === 'string'
-                && existing.session.country
-                && existing.session.country.toUpperCase() !== country
-            ) {
-                return jsonResp({
-                    error: 'Une session est déjà en cours pour un autre pays. Reprenez-la pour éviter un doublon.',
-                }, 409);
-            }
-            return hostedSessionResponse(existing.session, status === 'PAID' ? 'paid' : 'pending');
+            return hostedSessionResponse(existing.session, status === 'PAID' ? 'paid' : 'pending', order.amountXof);
         }
     }
 
@@ -472,7 +528,7 @@ const handleCreateHostedVipCheckout = async (payload: Rec, user: CallerUser): Pr
         response = await callSasPay('/checkout-sessions/', {
             method: 'POST',
             body: JSON.stringify({
-                amount: amountFor(orderId).toFixed(2),
+                amount: order.amountXof.toFixed(2),
                 currency: CURRENCY,
                 ...(country ? { country } : {}),
                 description: descriptionFor(orderId),
@@ -482,6 +538,7 @@ const handleCreateHostedVipCheckout = async (payload: Rec, user: CallerUser): Pr
                     order_id: orderId,
                     purchase_type: 'vip_subscription',
                     plan: planFor(orderId).plan,
+                    duration_months: months,
                     user_id: user.id,
                     ...(country ? { country_code: country } : {}),
                 },
@@ -496,13 +553,13 @@ const handleCreateHostedVipCheckout = async (payload: Rec, user: CallerUser): Pr
     const session = unwrapData(response.body);
     if (
         !isRec(session)
-        || !sessionMatchesVipOrder(session, orderId)
+        || !sessionMatchesVipOrder(session, orderId, order.amountXof)
         || (country !== null && session.country !== country)
     ) {
         console.error('SasPay returned an invalid VIP checkout session.', { orderId });
         return jsonResp({ error: 'La session créée ne correspond pas au pays sélectionné.' }, 502);
     }
-    return hostedSessionResponse(session, 'pending');
+    return hostedSessionResponse(session, 'pending', order.amountXof);
 };
 
 const handleCheckHostedVipCheckout = async (payload: Rec, user: CallerUser): Promise<Response> => {
@@ -549,7 +606,10 @@ const handleCheckHostedVipCheckout = async (payload: Rec, user: CallerUser): Pro
             return jsonResp({ error: 'Impossible de confirmer les détails du paiement.' }, 502);
         }
         const session = unwrapData(detailResponse.body);
-        if (!detailResponse.ok || !isRec(session) || !sessionMatchesVipOrder(session, orderId) || session.id !== sessionId) {
+        if (        !detailResponse.ok
+        || !isRec(session)
+        || !sessionMatchesVipOrder(session, orderId, order.amountXof)
+        || session.id !== sessionId) {
             console.error('Paid SasPay session does not match the VIP order.', { sessionId, orderId });
             return jsonResp({ error: 'Ce paiement ne correspond pas à cet abonnement.' }, 403);
         }
