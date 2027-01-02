@@ -233,37 +233,30 @@ export const QuickPaymentScreen: React.FC = () => {
 
     useEffect(() => {
         let mounted = true;
+        // Renewals and plan changes must select a duration before resuming a saved payment.
+        if (selectedPlan !== 'custom') {
+            const initialPlan = premiumActive || selectedPlan === 'premium' ? 'premium' : 'standard';
+            setDurationDraftMonths(selectedMonths);
+            setDurationModalPlan(initialPlan);
+        }
+
         getPendingSasPayPayment(uid)
             .then(async (pendingPayment) => {
                 if (!mounted) return;
-                if (!pendingPayment) {
-                    if (selectedPlan !== 'custom') {
-                        setDurationDraftMonths(selectedMonths);
-                        setDurationModalPlan(selectedPlan === 'premium' ? 'premium' : 'standard');
-                    }
-                    return;
-                }
+                if (!pendingPayment) return;
                 const pendingPlan = planForOrderId(pendingPayment.orderId);
                 if (
                     !pendingPlan
                     || pendingPayment.unitPriceXof !== PLANS[pendingPlan].priceXof
                 ) {
                     await clearPendingSasPayPayment();
-                    if (selectedPlan !== 'custom') {
-                        setDurationDraftMonths(selectedMonths);
-                        setDurationModalPlan(selectedPlan === 'premium' ? 'premium' : 'standard');
-                    }
                     return;
                 }
                 setCurrentPaymentId(pendingPayment.paymentId);
                 setCurrentOrderId(pendingPayment.orderId);
                 setCurrentOrderMonths(pendingPayment.months);
-                setSelectedMonths(pendingPayment.months ?? 1);
-                setPaymentPlan(pendingPlan);
                 setCurrentPaymentKind(pendingPayment.kind);
                 setCheckoutUrl(pendingPayment.checkoutUrl);
-                showWaiting();
-                return;
             })
             .catch((storageError: unknown) => {
                 console.error('Unable to resume pending SasPay payment.', storageError);
