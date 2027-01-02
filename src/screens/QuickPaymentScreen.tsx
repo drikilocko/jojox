@@ -1044,30 +1044,7 @@ export const QuickPaymentScreen: React.FC = () => {
                             <Feather name="chevron-down" size={18} color={C.lilac} />
                         </TouchableOpacity>
 
-                        {currentCountry.operators.length > 0 ? (
-                            <View style={styles.paymentChoiceRow}>
-                                <TouchableOpacity
-                                    style={[styles.paymentChoice, !showOtherMethods && styles.paymentChoiceActive]}
-                                    onPress={() => setShowOtherMethods(false)}
-                                    activeOpacity={0.8}
-                                >
-                                    <Feather name="smartphone" size={16} color={!showOtherMethods ? C.lilac : C.muted} />
-                                    <Text style={[styles.paymentChoiceText, !showOtherMethods && styles.paymentChoiceTextActive]}>
-                                        {language === 'en' ? 'Direct SoftPay' : 'SoftPay direct'}
-                                    </Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    style={[styles.paymentChoice, showOtherMethods && styles.paymentChoiceActive]}
-                                    onPress={() => setShowOtherMethods(true)}
-                                    activeOpacity={0.8}
-                                >
-                                    <Feather name="credit-card" size={16} color={showOtherMethods ? C.lilac : C.muted} />
-                                    <Text style={[styles.paymentChoiceText, showOtherMethods && styles.paymentChoiceTextActive]}>
-                                        {language === 'en' ? 'SasPay checkout' : 'Portail SasPay'}
-                                    </Text>
-                                </TouchableOpacity>
-                            </View>
-                        ) : (
+                        {currentCountry.operators.length === 0 && (
                             <Text style={styles.helpText}>
                                 {language === 'en'
                                     ? 'Payment options and required details are shown after selecting this country.'
@@ -1208,7 +1185,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                             <Feather name="external-link" size={16} color={C.onAccent} />
                                         )}
                                         <Text style={styles.directAccessText}>
-                                            {language === 'en' ? 'Open SasPay checkout' : 'Ouvrir le portail SasPay'}
+                                            {language === 'en' ? 'Continue to secure payment' : 'Continuer vers le paiement sécurisé'}
                                         </Text>
                                     </LinearGradient>
                                 </TouchableOpacity>
