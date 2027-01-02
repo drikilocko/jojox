@@ -144,8 +144,8 @@ export async function createSasPayHostedCheckout(params: {
     orderId: string;
     months: number;
     country: string;
-    customerName: string;
-    customerEmail: string;
+    customerName?: string;
+    customerEmail?: string;
 }): Promise<SasPayHostedCheckoutResult> {
     const { data, error } = await callEdgeFunction({ action: 'create-hosted-vip-checkout', ...params });
     if (error) return { success: false, error };

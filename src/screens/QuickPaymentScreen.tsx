@@ -187,8 +187,6 @@ export const QuickPaymentScreen: React.FC = () => {
     const [selectedOperatorKey, setSelectedOperatorKey] = useState('togocel');
     const [phone, setPhone] = useState('');
     const [otp, setOtp] = useState('');
-    const [customerName, setCustomerName] = useState('');
-    const [customerEmail, setCustomerEmail] = useState(account?.email ?? '');
     const [showOtherMethods, setShowOtherMethods] = useState(false);
     const [countryPickerVisible, setCountryPickerVisible] = useState(false);
     const [countrySearch, setCountrySearch] = useState('');
@@ -426,7 +424,20 @@ export const QuickPaymentScreen: React.FC = () => {
         };
     }, [waitingForPayment, currentPaymentId, currentOrderId, currentPaymentKind]);
 
-    const openCheckoutUrl = async (url: string) => {
+    const prepareCheckoutWindow = (): Window | null => {
+        if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+        return window.open('about:blank', '_blank');
+    };
+
+    const openCheckoutUrl = async (url: string, checkoutWindow: Window | null = null) => {
+        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+            if (checkoutWindow && !checkoutWindow.closed) {
+                checkoutWindow.location.replace(url);
+            } else {
+                window.location.assign(url);
+            }
+            return;
+        }
         try {
             await Linking.openURL(url);
         } catch (openError: unknown) {
@@ -484,9 +495,13 @@ export const QuickPaymentScreen: React.FC = () => {
 
     const handlePayment = async () => {
         setErrorMessage(null);
-        if (currentPaymentId && currentOrderId && pendingIsForSelectedPlan()) {
+        if (
+            currentPaymentKind === 'softpay'
+            && currentPaymentId
+            && currentOrderId
+            && pendingIsForSelectedPlan()
+        ) {
             showWaiting();
-            if (checkoutUrl) await openCheckoutUrl(checkoutUrl);
             return;
         }
 
@@ -574,24 +589,21 @@ export const QuickPaymentScreen: React.FC = () => {
 
     const handleHostedCheckout = async () => {
         setErrorMessage(null);
-        if (currentPaymentId && currentOrderId && pendingIsForSelectedPlan()) {
+        if (
+            currentPaymentKind === 'checkout'
+            && currentPaymentId
+            && currentOrderId
+            && pendingIsForSelectedPlan()
+            && checkoutUrl
+        ) {
+            const checkoutWindow = prepareCheckoutWindow();
             showWaiting();
-            if (checkoutUrl) await openCheckoutUrl(checkoutUrl);
-            return;
-        }
-
-        const normalizedName = customerName.trim();
-        const normalizedEmail = customerEmail.trim();
-        if (!normalizedName) {
-            setErrorMessage(language === 'en' ? 'Enter your name.' : 'Saisissez votre nom.');
-            return;
-        }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-            setErrorMessage(language === 'en' ? 'Enter a valid email address.' : 'Saisissez une adresse e-mail valide.');
+            await openCheckoutUrl(checkoutUrl, checkoutWindow);
             return;
         }
 
         if (paymentStartInProgress.current) return;
+        const checkoutWindow = prepareCheckoutWindow();
         paymentStartInProgress.current = true;
         setLoading(true);
         try {
@@ -616,14 +628,16 @@ export const QuickPaymentScreen: React.FC = () => {
                 orderId,
                 months: selectedMonths,
                 country: selectedCountryId,
-                customerName: normalizedName,
-                customerEmail: normalizedEmail,
+                ...(account?.username ? { customerName: account.username } : {}),
+                ...(account?.email ? { customerEmail: account.email } : {}),
             });
             if (!result.success || !result.sessionId) {
+                checkoutWindow?.close();
                 setErrorMessage(result.error || 'Impossible de créer la session de paiement.');
                 return;
             }
             if (result.amountXOF !== priceFCFA) {
+                checkoutWindow?.close();
                 await resetPendingPayment();
                 setErrorMessage('Le montant confirmé par le serveur ne correspond pas au total affiché. Aucune page de paiement n’a été ouverte.');
                 return;
@@ -644,8 +658,10 @@ export const QuickPaymentScreen: React.FC = () => {
             setCheckoutUrl(url);
             setPaymentInstructions([]);
             showWaiting();
-            if (url) await openCheckoutUrl(url);
+            if (url) await openCheckoutUrl(url, checkoutWindow);
+            else checkoutWindow?.close();
         } catch (paymentError: unknown) {
+            checkoutWindow?.close();
             setErrorMessage(paymentError instanceof Error
                 ? paymentError.message
                 : 'Impossible de créer la session de paiement.');
@@ -1044,7 +1060,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                 >
                                     <Feather name="smartphone" size={16} color={!showOtherMethods ? C.lilac : C.muted} />
                                     <Text style={[styles.paymentChoiceText, !showOtherMethods && styles.paymentChoiceTextActive]}>
-                                        Mobile Money
+                                        {language === 'en' ? 'Direct SoftPay' : 'SoftPay direct'}
                                     </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
@@ -1054,7 +1070,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                 >
                                     <Feather name="credit-card" size={16} color={showOtherMethods ? C.lilac : C.muted} />
                                     <Text style={[styles.paymentChoiceText, showOtherMethods && styles.paymentChoiceTextActive]}>
-                                        {language === 'en' ? 'Other methods' : 'Autres moyens'}
+                                        {language === 'en' ? 'SasPay checkout' : 'Portail SasPay'}
                                     </Text>
                                 </TouchableOpacity>
                             </View>
@@ -1182,43 +1198,9 @@ export const QuickPaymentScreen: React.FC = () => {
                         )}
 
                         {showOtherMethods && (
-                            <View style={[styles.formContainer, { marginTop: 10 }]}>
-                                <Text style={styles.sectionTitle}>
-                                    {language === 'en' ? 'Other payment methods' : 'Autres moyens de paiement'}
-                                </Text>
-                                <Text style={styles.fieldLabel}>{language === 'en' ? 'Full name' : 'Nom complet'}</Text>
-                                <View style={styles.inputBox}>
-                                    <TextInput
-                                        style={styles.fieldInput}
-                                        placeholder={language === 'en' ? 'Your name' : 'Votre nom'}
-                                        placeholderTextColor={C.faint}
-                                        value={customerName}
-                                        onChangeText={setCustomerName}
-                                        autoCapitalize="words"
-                                        maxLength={120}
-                                    />
-                                </View>
-                                <Text style={[styles.fieldLabel, { marginTop: 14 }]}>E-mail</Text>
-                                <View style={styles.inputBox}>
-                                    <TextInput
-                                        style={styles.fieldInput}
-                                        placeholder="nom@exemple.com"
-                                        placeholderTextColor={C.faint}
-                                        keyboardType="email-address"
-                                        autoCapitalize="none"
-                                        autoComplete="email"
-                                        value={customerEmail}
-                                        onChangeText={setCustomerEmail}
-                                        maxLength={254}
-                                    />
-                                </View>
-                                <Text style={styles.helpText}>
-                                    {language === 'en'
-                                        ? 'Our app adds no fee: it sends the displayed plan price. Your payment provider may charge its own fees.'
-                                        : 'Notre site n’ajoute aucun frais : le paiement est envoyé au prix affiché. Votre opérateur peut facturer ses propres frais.'}
-                                </Text>
+                            <View style={{ marginTop: 10 }}>
                                 <TouchableOpacity
-                                    style={[styles.directAccessButton, { marginTop: 10 }]}
+                                    style={styles.directAccessButton}
                                     onPress={handleHostedCheckout}
                                     disabled={loading}
                                     activeOpacity={0.85}
@@ -1233,7 +1215,7 @@ export const QuickPaymentScreen: React.FC = () => {
                                             <Feather name="external-link" size={16} color={C.onAccent} />
                                         )}
                                         <Text style={styles.directAccessText}>
-                                            {language === 'en' ? 'Continue to secure payment' : 'Continuer vers le paiement sécurisé'}
+                                            {language === 'en' ? 'Open SasPay checkout' : 'Ouvrir le portail SasPay'}
                                         </Text>
                                     </LinearGradient>
                                 </TouchableOpacity>

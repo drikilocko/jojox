@@ -39,7 +39,7 @@ Both functions verify the caller's user token themselves (`GET /auth/v1/user`). 
 
 ## SasPay for the VIP pass
 
-The VIP screen loads the active country list through the `saspay-checkout` Edge Function and uses the selected country to preselect the hosted checkout. For the six countries with a direct Mobile Money integration, customers can choose a supported operator and enter their phone number, or select other payment methods. Other countries go directly to hosted checkout, where the available methods and country-specific fields are shown. Name and email are required for hosted checkout. Both flows verify payment server-side before activating the account's subscription. The secret key is never sent to the app.
+The VIP screen loads the active country list through the `saspay-checkout` Edge Function and uses the selected country to preselect the hosted checkout. For the six countries with a direct Mobile Money integration, customers can choose a supported operator and enter their phone number, or select other payment methods. Other countries go directly to hosted checkout, where the available methods and country-specific fields are shown. The signed-in account's username and email are sent automatically; no extra name or email form is needed. Both flows verify payment server-side before activating the account's subscription. The secret key is never sent to the app.
 
 1. In the SasPay dashboard (https://app.saspay.me → Développeur), create a secret API key with the `PAYIN` (or `BOTH`) scope.
 2. In the Supabase Dashboard, open **Edge Functions → Secrets** and set `SASPAY_SECRET_KEY` to that key (`sk_live_...`). Never use an `EXPO_PUBLIC_` prefix for it and never put it in the app.
